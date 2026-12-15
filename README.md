@@ -62,6 +62,15 @@ emails the Region's Regional Managers once that day, shows the blue callout
 on Ringkasan, and lists the Alert on the **Alert** page, which every role
 except the Admin sees for its own scope. **Pulihkan** clears the scenario.
 
+### Exports
+
+Every data table has **Ekspor Excel/CSV**. The file holds the rows the page
+shows for the same filters and the user's scope, read when the button is
+pressed, streamed from `/api/ekspor/<tabel>?format=xlsx|csv`. Lists the page
+pages or caps (Inactive Members, Alerts) export every matching row. Above one
+Excel sheet (1,048,575 rows) only CSV is offered. The CSV is UTF-8 with a BOM
+and comma separators, so Excel opens it with the right characters.
+
 ## Tests
 
 ```bash

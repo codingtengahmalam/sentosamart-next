@@ -13,10 +13,11 @@ import { GroupedBarCaptions, GroupedBarChart } from "@/components/widgets/groupe
 import { KpiCard, KpiGrid } from "@/components/widgets/kpi-card"
 import { PageHeader } from "@/components/widgets/page-header"
 import { Panel } from "@/components/widgets/panel"
+import { ExportButton } from "@/components/widgets/export-button"
 import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
 import { businessDayOf } from "@/lib/business-day"
-import { formatDateLong, formatNumber, formatPercent, formatRupiah, formatRupiahShort, formatTimeWib, weekdayName } from "@/lib/format"
+import { formatBusinessDay, formatDateLong, formatNumber, formatPercent, formatRupiah, formatRupiahShort, formatTimeWib, weekdayName } from "@/lib/format"
 import type { ActingUser } from "@/lib/monitoring/context"
 import { lateStores } from "@/lib/monitoring/late"
 import {
@@ -34,7 +35,7 @@ import {
   type SalesRow,
   type StoreSalesRow,
 } from "@/lib/monitoring/sales"
-import { hrefWith, parseSalesPeriod, PERIOD_LABELS } from "@/lib/sales-period"
+import { hrefWith, parseSalesPeriod, PERIOD_LABELS, periodQuery } from "@/lib/sales-period"
 import { appContext } from "@/lib/server/context"
 import { orNotFound } from "@/lib/server/location-params"
 import { requireRole } from "@/lib/server/session"
@@ -71,11 +72,36 @@ function memberShare(row: SalesRow): ReactNode {
   return row.memberShare === null ? <span className="text-content-tertiary">–</span> : formatPercent(row.memberShare)
 }
 
+/** "Jabodetabek · 7 hari": what the drill-down table covers, for the export dialog. */
+function exportScope(user: ActingUser, level: SalesLevel, period: SalesPeriod) {
+  const place =
+    level.kind === "products" ? level.store.name : level.kind === "stores" ? level.region.name : "Semua lokasi"
+  const when =
+    period.choice === "pilih"
+      ? `${formatBusinessDay(period.from)} – ${formatBusinessDay(period.to)}`
+      : PERIOD_LABELS[period.choice].toLowerCase()
+  return `${place} · ${when}`
+}
+
 function DrillTable({ user, level, period, filter }: { user: ActingUser; level: SalesLevel; period: SalesPeriod; filter: SalesFilter }) {
   return (
     <Panel
       title="Drill-down penjualan"
-      aside={level.kind !== "products" && <span className="text-xs text-content-tertiary">Klik baris untuk masuk satu level</span>}
+      aside={
+        <div className="flex flex-wrap items-center gap-3">
+          {level.kind !== "products" && <span className="text-xs text-content-tertiary">Klik baris untuk masuk satu level</span>}
+          <ExportButton
+            table="penjualan"
+            title="Ekspor data penjualan"
+            scope={exportScope(user, level, period)}
+            params={{
+              ...periodQuery(period),
+              wilayah: level.kind === "stores" ? level.region.id : undefined,
+              toko: level.kind === "products" ? level.store.id : undefined,
+            }}
+          />
+        </div>
+      }
     >
       <div className="flex flex-col gap-3">
         <DrillBreadcrumb steps={crumbs(user, level, period)} />
