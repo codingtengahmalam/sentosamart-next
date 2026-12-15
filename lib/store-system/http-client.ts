@@ -2,6 +2,7 @@ import {
   StoreSystemError,
   type DailyNetSales,
   type SaleLine,
+  type StockBatch,
   type StoreSystem,
   type StoreSystemConnector,
 } from "./contract";
@@ -59,6 +60,11 @@ export function httpStoreSystems(options: { fetch?: Fetch; timeoutMs?: number } 
         const body = await get<{ days: DailyNetSales[] }>("/sales/daily", { from, to, asOf: asOf.toISOString() });
         if (!Array.isArray(body?.days)) throw new StoreSystemError("Jawaban total harian tidak sesuai kontrak");
         return body.days;
+      },
+      async stockBatches({ asOf }) {
+        const body = await get<{ batches: StockBatch[] }>("/stock", { asOf: asOf.toISOString() });
+        if (!Array.isArray(body?.batches)) throw new StoreSystemError("Jawaban stok tidak sesuai kontrak");
+        return body.batches;
       },
     };
   };

@@ -2,6 +2,8 @@ import type { Metadata } from "next"
 import { connection } from "next/server"
 import { Suspense } from "react"
 
+import { StockActionPanel } from "@/components/stock/stock-callouts"
+import { ExpiringTable, OutOfStockTable } from "@/components/stock/stock-tables"
 import {
   CategoryPanel,
   Delta,
@@ -14,7 +16,7 @@ import {
 } from "@/components/sales/sales-panels"
 import { KpiCard } from "@/components/widgets/kpi-card"
 import { PageHeader } from "@/components/widgets/page-header"
-import { Panel } from "@/components/widgets/panel"
+import { Panel, PanelLink } from "@/components/widgets/panel"
 import { SegmentedControl } from "@/components/widgets/segmented-control"
 import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
@@ -31,6 +33,7 @@ import {
   type SalesFilter,
 } from "@/lib/monitoring/sales"
 import { listVisibleStores } from "@/lib/monitoring/scope"
+import { listExpiringSoon, listOutOfStock, stockOverview } from "@/lib/monitoring/stock"
 import { hrefWith, parseSalesPeriod, PERIOD_LABELS } from "@/lib/sales-period"
 import { appContext } from "@/lib/server/context"
 import { requireRole } from "@/lib/server/session"
@@ -68,15 +71,19 @@ async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter:
       </>
     )
   }
-  const [summary, hours, products] = await Promise.all([
+  const [summary, hours, products, stock, outOfStock, expiring] = await Promise.all([
     salesSummary(ctx, user, filter),
     salesByHour(ctx, user, filter),
     salesByProduct(ctx, user, filter, { limit: 5 }),
+    stockOverview(ctx, user, { now: filter.now }),
+    listOutOfStock(ctx, user, { now: filter.now }),
+    listExpiringSoon(ctx, user, { now: filter.now }),
   ])
   const { figures, comparison } = summary
   return (
     <>
       {header}
+      <StockActionPanel overview={stock} storeManager />
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <KpiCard
           label="Penjualan hari ini"
@@ -90,8 +97,16 @@ async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter:
             },
           ]}
         />
-        <TopProductsPanel title="Produk terlaris hari ini" products={products} />
+        <Panel title="Stok habis">
+          <OutOfStockTable rows={outOfStock} now={filter.now} variant="store" weekday={weekdayName(filter.now)} />
+        </Panel>
       </div>
+      {expiring.length > 0 && (
+        <Panel title="Kedaluwarsa dalam 7 hari">
+          <ExpiringTable rows={expiring} showStore={false} />
+        </Panel>
+      )}
+      <TopProductsPanel title="Produk terlaris hari ini" products={products} />
       <HourlyPanel
         hours={hours}
         isToday
@@ -116,13 +131,15 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
   const filter: SalesFilter = { period, now }
   const ctx = appContext()
   const regional = user.scope.kind === "region"
-  const [summary, hours, categories, regions, stores, products] = await Promise.all([
+  const [summary, hours, categories, regions, stores, products, stock, outOfStock] = await Promise.all([
     salesSummary(ctx, user, filter),
     salesByHour(ctx, user, filter),
     salesByCategory(ctx, user, filter),
     salesByRegion(ctx, user, filter),
     salesByStore(ctx, user, filter),
     salesByProduct(ctx, user, filter, { limit: 5 }),
+    stockOverview(ctx, user, { now }),
+    listOutOfStock(ctx, user, { now }, { limit: 5 }),
   ])
   const isToday = period.choice === "hari-ini"
   const periodTitle = TITLE[period.choice as keyof typeof TITLE]
@@ -143,6 +160,7 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
           />
         }
       />
+      <StockActionPanel overview={stock} storeManager={false} />
       {summary.connectedStoreCount === 0 ? (
         <NoSalesYet />
       ) : (
@@ -174,11 +192,15 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
                 href={hrefWith("/penjualan", period)}
               />
             )}
-            <TopProductsPanel
-              className="flex-[2_1_340px]"
-              title={`Produk terlaris ${periodTitle}`}
-              products={products}
-            />
+            <div className="flex flex-[2_1_340px] flex-col gap-3">
+              <Panel
+                title="Stok habis"
+                aside={stock.outOfStock.products > 0 && <PanelLink href="/stok">Semua</PanelLink>}
+              >
+                <OutOfStockTable rows={outOfStock} now={now} variant="compact" />
+              </Panel>
+              <TopProductsPanel title={`Produk terlaris ${periodTitle}`} products={products} />
+            </div>
           </div>
           <TopStoresPanel
             title={`Toko terlaris ${periodTitle}`}

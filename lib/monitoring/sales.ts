@@ -13,9 +13,8 @@ import { products, pulls, saleLines } from "@/lib/db/schema";
 
 import type { ProductCategory } from "./catalog";
 import type { ActingUser, MonitoringContext } from "./context";
-import { NotFoundError } from "./errors";
 import type { StoreStatus } from "./locations";
-import { listVisibleStores, requireVisibleRegion, requireVisibleStore, type VisibleStore } from "./scope";
+import { liveStoresIn, listVisibleStores, requireVisibleStore, type VisibleStore } from "./scope";
 
 const DAY_MS = 86_400_000;
 /** The weekday baseline: this many same weekdays… */
@@ -199,20 +198,7 @@ type Prepared = {
   comparable: Set<number>;
 };
 
-async function scopeStores(ctx: MonitoringContext, user: ActingUser, filter: SalesFilter): Promise<VisibleStore[]> {
-  if (filter.regionId !== undefined) await requireVisibleRegion(ctx, user, filter.regionId);
-  if (filter.storeId !== undefined) {
-    const store = await requireVisibleStore(ctx, user, filter.storeId);
-    if (filter.regionId !== undefined && store.regionId !== filter.regionId) throw new NotFoundError();
-  }
-  // Deactivated Stores leave the live dashboards; their history stays in Reports.
-  const stores = await listVisibleStores(ctx, user, { statuses: ["connected", "not_connected"] });
-  return stores.filter(
-    (s) =>
-      (filter.regionId === undefined || s.regionId === filter.regionId) &&
-      (filter.storeId === undefined || s.id === filter.storeId),
-  );
-}
+const scopeStores = (ctx: MonitoringContext, user: ActingUser, filter: SalesFilter) => liveStoresIn(ctx, user, filter);
 
 async function latestSalesPull(ctx: MonitoringContext, storeIds: number[]): Promise<Date | null> {
   if (storeIds.length === 0) return null;

@@ -12,10 +12,13 @@ import { toWibDateTimeInput } from "@/lib/business-day"
 import { readConfig } from "@/lib/config"
 import { formatDateShort, formatTime } from "@/lib/format"
 import { listPullStatus, type StorePullStatus } from "@/lib/monitoring/pulls"
+import { listCarriedProducts } from "@/lib/monitoring/stock"
 import { appContext } from "@/lib/server/context"
 import { requireRole } from "@/lib/server/session"
+import { appSimulator } from "@/lib/server/simulator"
 
 import { ControlPanel } from "./control-panel"
+import { OutOfStockScenarioPanel } from "./scenario-panel"
 
 export const metadata: Metadata = { title: "Kontrol demo · Sentosa Mart" }
 
@@ -29,7 +32,16 @@ async function ControlContent() {
   if (!readConfig().simulatorEnabled) notFound()
   await connection()
   const now = new Date()
-  const status = (await listPullStatus(appContext(), actor)).filter((s) => s.storeStatus !== "deactivated")
+  const ctx = appContext()
+  const [allStatus, carried] = await Promise.all([listPullStatus(ctx, actor), listCarriedProducts(ctx, actor)])
+  const status = allStatus.filter((s) => s.storeStatus !== "deactivated")
+  const products = new Map<string, string>(carried.map((c) => [c.productCode, c.productName]))
+  const storeName = new Map(status.map((s) => [s.storeCode, s.storeName]))
+  const active = (appSimulator()?.scenarios.outOfStock() ?? []).map((a) => ({
+    ...a,
+    storeName: storeName.get(a.storeCode) ?? a.storeCode,
+    productName: products.get(a.productCode) ?? a.productCode,
+  }))
 
   return (
     <>
@@ -40,6 +52,16 @@ async function ControlContent() {
       <ControlPanel
         defaultReferenceTime={toWibDateTimeInput(now)}
         stores={status.map((s) => ({ id: s.storeId, code: s.storeCode, name: s.storeName }))}
+      />
+      <OutOfStockScenarioPanel
+        stores={status.map((s) => ({
+          code: s.storeCode,
+          name: s.storeName,
+          products: carried
+            .filter((c) => c.storeId === s.storeId)
+            .map((c) => ({ code: c.productCode, name: c.productName })),
+        }))}
+        active={active}
       />
       <Panel title="Tarikan terakhir per toko">
         <DataTable<StorePullStatus>
@@ -60,6 +82,7 @@ async function ControlContent() {
                 ),
             },
             { key: "sales", header: "Penjualan berhasil", cell: (s) => when(s.lastSuccess.sales) },
+            { key: "stock", header: "Stok berhasil", cell: (s) => when(s.lastSuccess.stock) },
             {
               key: "failure",
               header: "Tarikan terakhir gagal",

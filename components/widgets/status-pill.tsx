@@ -15,13 +15,16 @@ export function StatusPill({
   tone,
   children,
   className,
+  title,
 }: {
   tone: PillTone
   children: ReactNode
   className?: string
+  /** Tooltip with the reason, e.g. why an Alert reached nobody. */
+  title?: string
 }) {
   return (
-    <Badge variant={tone} className={cn("h-auto px-2.5 py-0.5 leading-4", className)}>
+    <Badge variant={tone} title={title} className={cn("h-auto px-2.5 py-0.5 leading-4", className)}>
       {children}
     </Badge>
   )

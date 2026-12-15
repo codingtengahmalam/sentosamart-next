@@ -138,3 +138,28 @@ export function formatDuration(ms: number): string {
   ].filter(Boolean)
   return parts.length ? parts.join(" ") : "0 menit"
 }
+
+/** `23.12` on the same WIB day as `now`, otherwise `12 Des 23.12`. */
+export function formatMoment(instant: Date, now: Date): string {
+  const a = wib(instant)
+  const b = wib(now)
+  const sameDay = a.year === b.year && a.month === b.month && a.day === b.day
+  return sameDay ? formatTime(instant) : `${a.day} ${MONTHS_SHORT[a.month]} ${formatTime(instant)}`
+}
+
+/** `November 2026` from `2026-11`. */
+export function formatMonth(month: string): string {
+  const [year, m] = month.split("-").map(Number)
+  return `${MONTHS[m - 1]} ${year}`
+}
+
+/** `Nov` from `2026-11`. */
+export function formatMonthShort(month: string): string {
+  return MONTHS_SHORT[Number(month.split("-")[1]) - 1]
+}
+
+/** `14 Des 2026` from a Business Day `2026-12-14`. */
+export function formatBusinessDay(day: string): string {
+  const [year, month, date] = day.split("-").map(Number)
+  return `${date} ${MONTHS_SHORT[month - 1]} ${year}`
+}
