@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { ctx } from "@/test/context";
+import { ALL_STORES_READER } from "@/test/fixtures";
 
 import { listCatalogProducts } from "./catalog";
-import { STUB_ALL_STORES_USER } from "./context";
 import { seedDemoData } from "./seed";
 
 // The 7 categories accepted in docs/design/README.md.
@@ -21,7 +21,7 @@ describe("listCatalogProducts", () => {
   it("returns the 200 seeded products, each with a unique code, a name and a design category", async () => {
     await seedDemoData(ctx);
 
-    const products = await listCatalogProducts(ctx, STUB_ALL_STORES_USER);
+    const products = await listCatalogProducts(ctx, ALL_STORES_READER);
 
     expect(products).toHaveLength(200);
     expect(new Set(products.map((p) => p.code)).size).toBe(200);

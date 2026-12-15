@@ -24,10 +24,15 @@ export function SelectField({
   defaultValue,
   onValueChange,
   inline = false,
+  name,
+  disabled,
   className,
   triggerClassName,
 }: {
   label: string
+  /** Submits the value with a form under this name. */
+  name?: string
+  disabled?: boolean
   options: SelectOption[]
   value?: string
   defaultValue?: string
@@ -52,6 +57,8 @@ export function SelectField({
         {label}
       </label>
       <Select
+        name={name}
+        disabled={disabled}
         items={items}
         value={value}
         defaultValue={defaultValue}

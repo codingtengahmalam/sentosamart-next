@@ -11,14 +11,20 @@ bun install
 bun run db:up              # PostgreSQL 17 in docker compose, host port 54329
 cp env.example .env.local  # use your own database name per worktree
 bun run db:migrate         # creates the database if missing, applies drizzle/
-bun run db:seed            # 3 Regions, 9 Not Connected Stores, 200 products (idempotent)
+bun run db:seed            # 3 Regions, 9 Not Connected Stores, 200 products, 1 user per role (idempotent)
 bun run dev
 ```
 
 The compose project name is pinned (`sentosamart`), so all git worktrees share
 one PostgreSQL container; each worktree uses its own database on it.
 
-Temporary internal page: `/internal/locations`.
+Log in at `/login` with a seeded user and `SEED_USER_PASSWORD`, e.g.
+`delivered+admin@resend.dev` (Admin), `delivered+bi-lead@resend.dev`,
+`delivered+bi-analyst@resend.dev`, `delivered+rm-jawa-barat@resend.dev`,
+`delivered+sm-jtm-01@resend.dev` (or `SEED_EMAIL` plus-addresses). There is no
+sign-up: the Admin creates users on `/pengguna`, and each one sets a password
+from an emailed link. Without `RESEND_API_KEY`, development prints emails
+(with their links) to the server log.
 
 ## Tests
 
