@@ -1,0 +1,46 @@
+# Production: the app and PostgreSQL on one host (spec #1, ADR 0005: no
+# scheduler, no worker). Settings come from deploy.env; see docs/deploy.md.
+#
+#   docker compose -f compose.production.yaml --env-file deploy.env up -d --build
+name: sentosamart-prod
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sentosamart
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy.env}
+      POSTGRES_DB: sentosamart
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentosamart -d sentosamart"]
+      interval: 5s
+      retries: 30
+
+  app:
+    build:
+      context: .
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-bookworm-slim}
+    image: sentosamart-app:latest
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    # Chromium needs more than Docker's 64 MB /dev/shm; init reaps its processes.
+    init: true
+    shm_size: 1gb
+    ports: ["${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"]
+    environment:
+      DATABASE_URL: postgres://sentosamart:${POSTGRES_PASSWORD}@db:5432/sentosamart
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?set BETTER_AUTH_URL in deploy.env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in deploy.env}
+      REPORT_SIGNING_KEY: ${REPORT_SIGNING_KEY:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Monitoring Sentosa Mart <onboarding@resend.dev>}
+      SIMULATOR_ENABLED: ${SIMULATOR_ENABLED:-false}
+      SIMULATOR_ACCESS_TOKEN: ${SIMULATOR_ACCESS_TOKEN:-}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-}
+      SEED_EMAIL: ${SEED_EMAIL:-}
+
+volumes:
+  pgdata: {}
