@@ -9,7 +9,7 @@
     "lint": "eslint",
     "db:up": "docker compose up -d --wait db",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "bun scripts/migrate.ts",
     "db:seed": "bun scripts/seed.ts",
     "test": "vitest run",
     "test:watch": "vitest"
