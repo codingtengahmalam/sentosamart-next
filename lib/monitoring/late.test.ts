@@ -21,6 +21,7 @@ async function givenStores() {
 }
 
 const pullAll = (target: PullTarget, time: Date) => pullEverything(ctx, target, time);
+const lateAlertsTo = (email: string) => outbox.to(email).filter((m) => m.subject.startsWith("[Data telat]"));
 const lateCodes = async () =>
   (await listDataStatus(ctx, ALL_STORES_READER)).filter((s) => s.status === "late").map((s) => s.storeCode);
 
@@ -42,7 +43,8 @@ describe("The Late Store check", () => {
     expect(await lateCodes()).toEqual(["JKT-01"]);
     expect(outbox.to(dewi.email)).toHaveLength(1);
     expect(outbox.to(arif.email)).toHaveLength(1);
-    expect(outbox.to(rm.email)).toHaveLength(0);
+    // The Regional Manager may get a Sales Drop Alert from these Pulls, never a Late Store one.
+    expect(lateAlertsTo(rm.email)).toHaveLength(0);
     const [email] = outbox.to(dewi.email);
     expect(email.subject).toBe("[Data telat] Sentosa Mart Kemang tidak bisa ditarik sejak 10.00");
     expect(email.text).toContain("Data Sentosa Mart Kemang telat lebih dari 2 jam");
@@ -52,7 +54,7 @@ describe("The Late Store check", () => {
 
     const again = await checkLateStores(ctx, at(180));
     expect(again.filter((r) => r.opened)).toEqual([]);
-    expect(outbox.messages).toHaveLength(2);
+    expect(outbox.messages.filter((m) => m.subject.startsWith("[Data telat]"))).toHaveLength(2);
   });
 
   it("closes the Late Period with the Pull that brings the Store back within 2 hours, without an email", async () => {

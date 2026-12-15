@@ -21,7 +21,7 @@ const DAY_MS = 86_400_000;
 /** The weekday baseline: this many same weekdays… */
 export const BASELINE_DAYS = 4;
 /** …among the same weekdays of the last 8 weeks. */
-const BASELINE_WEEKS = 8;
+export const BASELINE_WEEKS = 8;
 
 const WEEKDAYS = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
@@ -210,7 +210,7 @@ async function latestSalesPull(ctx: MonitoringContext, storeIds: number[]): Prom
   return row?.at ?? null;
 }
 
-async function firstSaleDays(ctx: MonitoringContext, storeIds: number[]): Promise<Map<number, BusinessDay>> {
+export async function firstSaleDays(ctx: MonitoringContext, storeIds: number[]): Promise<Map<number, BusinessDay>> {
   if (storeIds.length === 0) return new Map();
   const rows = await ctx.db
     .select({ storeId: saleLines.storeId, first: sql<string>`min(${saleLines.businessDay})` })
