@@ -95,6 +95,14 @@ pages or caps (Inactive Members, Alerts) export every matching row. Above one
 Excel sheet (1,048,575 rows) only CSV is offered. The CSV is UTF-8 with a BOM
 and comma separators, so Excel opens it with the right characters.
 
+## Production
+
+The VPS deployment runs from `compose.production.yaml`: the app image
+(`Dockerfile`, with Chromium) and PostgreSQL. Settings go in `deploy.env`, using
+`deploy.env.example` as the template. Migrations run when the app starts;
+seeding is `docker compose ... exec app bun scripts/seed.ts`.
+`docs/deploy.md` is the runbook: first deploy, updating, backups and the simulator.
+
 ## Tests
 
 ```bash
