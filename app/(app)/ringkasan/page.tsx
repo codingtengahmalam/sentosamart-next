@@ -1,29 +1,200 @@
 import type { Metadata } from "next"
+import { connection } from "next/server"
 import { Suspense } from "react"
 
-import { EmptyState } from "@/components/widgets/states"
+import {
+  CategoryPanel,
+  Delta,
+  HourlyPanel,
+  RegionBarsPanel,
+  SalesKpiRow,
+  StoreBarsPanel,
+  TopProductsPanel,
+  TopStoresPanel,
+} from "@/components/sales/sales-panels"
+import { KpiCard } from "@/components/widgets/kpi-card"
 import { PageHeader } from "@/components/widgets/page-header"
+import { Panel } from "@/components/widgets/panel"
+import { SegmentedControl } from "@/components/widgets/segmented-control"
+import { EmptyState, LoadingState } from "@/components/widgets/states"
+import { StatusPill } from "@/components/widgets/status-pill"
+import { timeOfBusinessDay } from "@/lib/business-day"
+import { formatDateLong, formatNumber, formatPercent, formatRupiahShort, weekdayName } from "@/lib/format"
+import type { ActingUser } from "@/lib/monitoring/context"
+import {
+  salesByCategory,
+  salesByHour,
+  salesByProduct,
+  salesByRegion,
+  salesByStore,
+  salesSummary,
+  type SalesFilter,
+} from "@/lib/monitoring/sales"
+import { listVisibleStores } from "@/lib/monitoring/scope"
+import { hrefWith, parseSalesPeriod, PERIOD_LABELS } from "@/lib/sales-period"
+import { appContext } from "@/lib/server/context"
 import { requireRole } from "@/lib/server/session"
 
 export const metadata: Metadata = { title: "Ringkasan · Sentosa Mart" }
 
-async function Content() {
-  await requireRole("bi_lead", "bi_analyst", "regional_manager", "store_manager")
+const PERIODS = ["hari-ini", "7-hari", "30-hari"] as const
+
+const TITLE = { "hari-ini": "hari ini", "7-hari": "7 hari", "30-hari": "30 hari" } as const
+
+function NoSalesYet() {
   return (
-    <>
-      <PageHeader title="Ringkasan" />
+    <Panel>
       <EmptyState
         title="Belum ada data penjualan"
-        description="Angka muncul setelah Admin menarik data dari sistem toko."
+        description="Toko di cakupanmu belum pernah ditarik datanya. Data muncul setelah tarikan pertama."
+      />
+    </Panel>
+  )
+}
+
+async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter: SalesFilter }) {
+  const ctx = appContext()
+  const [store] = await listVisibleStores(ctx, user)
+  const header = (
+    <PageHeader title={store.name} description={`${store.regionName} · ${formatDateLong(filter.now)}`} />
+  )
+  if (store.status === "not_connected") {
+    return (
+      <>
+        {header}
+        <Panel title={store.name} aside={<StatusPill tone="info">Toko baru</StatusPill>}>
+          <EmptyState title="Belum ada data" description="Data muncul setelah tarikan pertama dari sistem toko." />
+        </Panel>
+      </>
+    )
+  }
+  const [summary, hours, products] = await Promise.all([
+    salesSummary(ctx, user, filter),
+    salesByHour(ctx, user, filter),
+    salesByProduct(ctx, user, filter, { limit: 5 }),
+  ])
+  const { figures, comparison } = summary
+  return (
+    <>
+      {header}
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <KpiCard
+          label="Penjualan hari ini"
+          value={formatRupiahShort(figures.netSales)}
+          caption={<Delta change={comparison?.netSales} context={comparison ? `dari ${comparison.label}` : undefined} />}
+          rows={[
+            { label: "Transaksi", value: formatNumber(figures.transactions) },
+            {
+              label: "Porsi penjualan member",
+              value: figures.memberShare === null ? "–" : formatPercent(figures.memberShare),
+            },
+          ]}
+        />
+        <TopProductsPanel title="Produk terlaris hari ini" products={products} />
+      </div>
+      <HourlyPanel
+        hours={hours}
+        isToday
+        currentHour={Math.floor(timeOfBusinessDay(summary.period.end) / 3_600_000)}
+        weekdayLabel={weekdayName(filter.now)}
       />
     </>
   )
 }
 
-export default function RingkasanPage() {
+async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ringkasan">["searchParams"] }) {
+  const user = await requireRole("bi_lead", "bi_analyst", "regional_manager", "store_manager")
+  const params = await searchParams
+  await connection()
+  const now = new Date()
+
+  if (user.role === "store_manager") {
+    return <StoreManagerSummary user={user} filter={{ period: { choice: "hari-ini" }, now }} />
+  }
+
+  const period = parseSalesPeriod(params, PERIODS)
+  const filter: SalesFilter = { period, now }
+  const ctx = appContext()
+  const regional = user.scope.kind === "region"
+  const [summary, hours, categories, regions, stores, products] = await Promise.all([
+    salesSummary(ctx, user, filter),
+    salesByHour(ctx, user, filter),
+    salesByCategory(ctx, user, filter),
+    salesByRegion(ctx, user, filter),
+    salesByStore(ctx, user, filter),
+    salesByProduct(ctx, user, filter, { limit: 5 }),
+  ])
+  const isToday = period.choice === "hari-ini"
+  const periodTitle = TITLE[period.choice as keyof typeof TITLE]
+  const weekday = weekdayName(now)
+  const weekdayLabel = isToday && summary.comparison ? weekday : null
+  const comparisonHeader = isToday ? `vs ${weekday}` : "vs sebelumnya"
+
   return (
-    <Suspense>
-      <Content />
+    <>
+      <PageHeader
+        title={regional ? `Ringkasan ${regions[0]?.name ?? ""}` : `Ringkasan ${periodTitle}`}
+        description={`${formatDateLong(now)} · ${regional ? "" : `${summary.regionCount} wilayah, `}${summary.storeCount} toko`}
+        actions={
+          <SegmentedControl
+            label="Periode"
+            value={period.choice}
+            options={PERIODS.map((p) => ({ value: p, label: PERIOD_LABELS[p], href: hrefWith("/ringkasan", { choice: p }) }))}
+          />
+        }
+      />
+      {summary.connectedStoreCount === 0 ? (
+        <NoSalesYet />
+      ) : (
+        <>
+          <SalesKpiRow summary={summary} />
+          <div className="flex flex-wrap items-stretch gap-3">
+            <HourlyPanel
+              className="flex-[2_1_560px]"
+              hours={hours}
+              isToday={isToday}
+              currentHour={Math.floor(timeOfBusinessDay(summary.period.end) / 3_600_000)}
+              weekdayLabel={weekday}
+            />
+            <CategoryPanel className="flex-[1_1_340px]" categories={categories} />
+          </div>
+          <div className="flex flex-wrap items-stretch gap-3">
+            {regional ? (
+              <StoreBarsPanel
+                className="flex-[3_1_480px]"
+                stores={stores}
+                weekdayLabel={weekdayLabel}
+                href={hrefWith("/penjualan", period, { wilayah: regions[0]?.id ?? "" })}
+              />
+            ) : (
+              <RegionBarsPanel
+                className="flex-[3_1_480px]"
+                regions={regions}
+                weekdayLabel={weekdayLabel}
+                href={hrefWith("/penjualan", period)}
+              />
+            )}
+            <TopProductsPanel
+              className="flex-[2_1_340px]"
+              title={`Produk terlaris ${periodTitle}`}
+              products={products}
+            />
+          </div>
+          <TopStoresPanel
+            title={`Toko terlaris ${periodTitle}`}
+            comparisonHeader={comparisonHeader}
+            stores={stores.filter((s) => s.status === "connected").slice(0, 5)}
+          />
+        </>
+      )}
+    </>
+  )
+}
+
+export default function RingkasanPage(props: PageProps<"/ringkasan">) {
+  return (
+    <Suspense fallback={<LoadingState cards={4} />}>
+      <SummaryContent searchParams={props.searchParams} />
     </Suspense>
   )
 }
