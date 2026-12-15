@@ -1,11 +1,11 @@
-import { businessDayOf } from "@/lib/business-day";
+import { businessDayOf, startOfBusinessDay } from "@/lib/business-day";
 import { formatDateShort, formatMonthShort, formatTime } from "@/lib/format";
 
 import { listAlerts, type AlertRow } from "./alert-history";
 import type { ActingUser, MonitoringContext } from "./context";
 import { NotFoundError } from "./errors";
 import { listDataStatus, type DataStatus } from "./late";
-import { membersByHomeStore, streamInactiveMembers } from "./members";
+import { memberShare, membersByHomeStore, streamInactiveMembers } from "./members";
 import {
   resolveSalesLevel,
   salesByProduct,
@@ -276,7 +276,13 @@ async function stockLevelTable(ctx: MonitoringContext, user: ActingUser, params:
 
 async function membersPerStoreTable(ctx: MonitoringContext, user: ActingUser, params: ExportParams, now: Date) {
   const filter = location(params);
-  const { rows } = await membersByHomeStore(ctx, user, { ...filter, now });
+  const [{ rows }, share] = await Promise.all([
+    membersByHomeStore(ctx, user, { ...filter, now }),
+    memberShare(ctx, user, { ...filter, range: { start: startOfBusinessDay(businessDayOf(now)), end: now } }),
+  ]);
+  const shares = new Map(share.stores.map((s) => [s.id, s.share]));
+  // The page's order: most Active Members first.
+  const sorted = [...rows].sort((a, b) => b.active - a.active || a.storeName.localeCompare(b.storeName));
   return fromRows(
     `member-per-toko-${await placeSlug(ctx, user, filter)}-${businessDayOf(now)}`,
     [
@@ -287,8 +293,18 @@ async function membersPerStoreTable(ctx: MonitoringContext, user: ActingUser, pa
       { header: "Aktif 60 hari", type: "integer" },
       { header: "Tidak aktif", type: "integer" },
       { header: "Total", type: "integer" },
+      { header: "Porsi penjualan member hari ini (%)", type: "percent" },
     ],
-    rows.map((r) => [r.storeName, r.storeCode, r.regionName, r.newMembers, r.active, r.inactive, r.total]),
+    sorted.map((r) => [
+      r.storeName,
+      r.storeCode,
+      r.regionName,
+      r.newMembers,
+      r.active,
+      r.inactive,
+      r.total,
+      percent(shares.get(r.storeId) ?? null),
+    ]),
   );
 }
 
@@ -300,7 +316,8 @@ async function inactiveMembersTable(
   now: Date,
 ): Promise<PreparedExport> {
   const filter = location(params);
-  const search = params.cari?.trim() || undefined;
+  // Read the way the Member page reads it.
+  const search = params.cari?.trim().slice(0, 100) || undefined;
   const { total, batches } = await streamInactiveMembers(ctx, user, { ...filter, now, search });
   async function* values() {
     for await (const rows of batches) {
@@ -320,11 +337,11 @@ async function inactiveMembersTable(
     columns: [
       { header: "No. kartu", type: "text" },
       { header: "Nama", type: "text" },
-      { header: "No. HP", type: "text" },
-      { header: "Toko asal", type: "text" },
+      { header: "Nomor HP", type: "text" },
+      { header: "Toko terdaftar", type: "text" },
       { header: "Belanja terakhir", type: "date" },
       { header: "Aktivitas terakhir", type: "date" },
-      { header: "Hari tidak aktif", type: "integer" },
+      { header: "Hari tanpa aktivitas", type: "integer" },
     ],
     rowCount: total,
     batches: values(),

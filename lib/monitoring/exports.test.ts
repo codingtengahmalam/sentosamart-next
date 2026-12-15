@@ -107,7 +107,8 @@ describe("Exporting a page table", () => {
     expect(new Set(kedaluwarsa.rows.map((r) => r[2]))).toEqual(new Set(["Sentosa Mart Kemang"]));
     const levels = await exported(yohana, "level-stok");
     expect(levels.fileName).toMatch(/^level-stok-sentosa-mart-kemang/);
+    // Ordered as on the page: most Active Members first (only Kemang has Members), then by name.
     const members = await exported(yohana, "member-per-toko");
-    expect(members.rows.map((r) => r[1])).toEqual(["JKT-01", "JKT-02", "JKT-03"]);
+    expect(members.rows.map((r) => r[1])).toEqual(["JKT-01", "JKT-03", "JKT-02"]);
   });
 });
