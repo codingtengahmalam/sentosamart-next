@@ -11,10 +11,10 @@ import { InlineBanner } from "@/components/widgets/inline-banner"
 import { Panel } from "@/components/widgets/panel"
 import { SelectField } from "@/components/widgets/select-field"
 import { StatusPill } from "@/components/widgets/status-pill"
-import { formatNumber } from "@/lib/format"
+import { formatBusinessDay, formatDayRange, formatNumber } from "@/lib/format"
 import type { PullProgress, StorePullResult } from "@/lib/monitoring/pulls"
 
-import { checkLateStoresAction, type LateCheckState } from "./actions"
+import { checkLateStoresAction, runDueReportsAction, type LateCheckState, type ReportRunState } from "./actions"
 
 type StoreOption = { id: number; code: string; name: string }
 
@@ -60,6 +60,42 @@ function LateCheckBanner({ results }: { results: NonNullable<LateCheckState["res
   )
 }
 
+function ReportRunBanner({ state }: { state: ReportRunState }) {
+  const results = state.results ?? []
+  if (results.length === 0) {
+    return <InlineBanner tone="info" title={`Tidak ada laporan terjadwal yang jatuh tempo pada ${formatBusinessDay(state.day ?? "")}`} />
+  }
+  const failed = results.filter((r) => r.outcome === "failed")
+  const sent = results.filter((r) => r.outcome === "sent")
+  const skipped = results.filter((r) => r.outcome === "skipped")
+  const period = (r: (typeof results)[number]) => formatDayRange(r.from, r.to, { short: true })
+  return (
+    <InlineBanner
+      tone={failed.length ? "warning" : "positive"}
+      title={[
+        sent.length && `${sent.length} laporan terkirim`,
+        failed.length && `${failed.length} gagal`,
+        skipped.length && `${skipped.length} sudah terkirim sebelumnya`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    >
+      <ul className="list-inside list-disc">
+        {results.map((r) => (
+          <li key={`${r.reportName}|${r.from}`}>
+            {r.reportName} ({period(r)}):{" "}
+            {r.outcome === "sent"
+              ? `terkirim${r.attempts > 1 ? ` setelah ${r.attempts} percobaan` : ""}`
+              : r.outcome === "skipped"
+                ? "periode ini sudah terkirim, dilewati"
+                : `gagal${r.attempts ? ` setelah ${r.attempts} percobaan` : ""}, ${(r.reason ?? "").replace(/\.$/, "")}. BI lead diberi tahu.`}
+          </li>
+        ))}
+      </ul>
+    </InlineBanner>
+  )
+}
+
 /** "2026-12-15T10:00" for the current minute, in WIB, from the browser's clock. */
 function nowInWib(): string {
   return new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 16)
@@ -76,6 +112,7 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
   const kindRef = useRef<Kind>("sales")
   const [error, setError] = useState<string | null>(null)
   const [lateCheck, checkLate, checking] = useActionState<LateCheckState, FormData>(checkLateStoresAction, {})
+  const [reportRun, runReports, sending] = useActionState<ReportRunState, FormData>(runDueReportsAction, {})
 
   async function pull(next: Run) {
     setRun(next)
@@ -125,7 +162,7 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
   }
 
   const failed = results.filter((r) => r.result.outcome === "failed").length
-  const busy = running !== null || checking
+  const busy = running !== null || checking || sending
 
   return (
     <Panel
@@ -178,6 +215,12 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
               {checking ? "Memeriksa…" : "Cek toko telat"}
             </Button>
           </form>
+          <form action={runReports}>
+            <input type="hidden" name="referenceTime" value={referenceTime} />
+            <Button type="submit" variant="outline" disabled={busy || !referenceTime}>
+              {sending ? "Mengirim laporan…" : "Kirim laporan jatuh tempo"}
+            </Button>
+          </form>
         </div>
       </div>
 
@@ -218,6 +261,8 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
 
       {lateCheck.error && <InlineBanner tone="negative" title="Cek toko telat gagal">{lateCheck.error}</InlineBanner>}
       {lateCheck.results && !checking && <LateCheckBanner results={lateCheck.results} />}
+      {reportRun.error && <InlineBanner tone="negative" title="Laporan jatuh tempo gagal dijalankan">{reportRun.error}</InlineBanner>}
+      {reportRun.results && !sending && <ReportRunBanner state={reportRun} />}
 
       {results.length > 0 && (
         <DataTable<Row>
