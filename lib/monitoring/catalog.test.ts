@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ctx } from "@/test/context";
-import { ALL_STORES_READER } from "@/test/fixtures";
+import { ALL_STORES_READER, givenUser } from "@/test/fixtures";
 
 import { listCatalogProducts } from "./catalog";
 import { seedDemoData } from "./seed";
@@ -32,5 +32,19 @@ describe("listCatalogProducts", () => {
     expect(new Set(products.map((p) => p.category))).toEqual(
       new Set(DESIGN_CATEGORIES),
     );
+  });
+
+  it("is the same whole catalog for every role, including a Store Manager", async () => {
+    await seedDemoData(ctx);
+    const users = [
+      await givenUser(ctx, { role: "admin" }),
+      await givenUser(ctx, { role: "bi_lead" }),
+      await givenUser(ctx, { role: "bi_analyst" }),
+      await givenUser(ctx, { role: "regional_manager", region: "Jawa Timur" }),
+      await givenUser(ctx, { role: "store_manager", store: "JTM-01" }),
+    ];
+    for (const user of users) {
+      expect(await listCatalogProducts(ctx, user)).toHaveLength(200);
+    }
   });
 });

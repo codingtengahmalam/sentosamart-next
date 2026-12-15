@@ -39,5 +39,5 @@ export async function requireRole(...roles: Role[]): Promise<ActingUser> {
 
 /** Where a role lands after login. */
 export function homePathFor(role: Role): string {
-  return role === "admin" ? "/pengguna" : "/ringkasan";
+  return role === "admin" ? "/beranda" : "/ringkasan";
 }

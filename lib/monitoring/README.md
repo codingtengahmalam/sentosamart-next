@@ -35,7 +35,10 @@ caller of a function in this folder. Business rules live here, not in `app/`.
 - `errors.ts` — `NotFoundError` (missing or out of scope), `ValidationError`.
 - `scope.ts` — the Stores a user's Location Scope allows.
 - `users.ts` — users, roles, Location Scope, login, set-password email, last visit.
-- `locations.ts` — Regions and Stores.
+- `locations.ts` — Regions and Stores, as a user's scope allows.
+- `stores-admin.ts` — Admin back office: create/rename Regions; add, edit, move
+  (only while Not Connected) and deactivate Stores; the Admin home figures.
+  The Store access token is write-only and never returned.
 - `catalog.ts` — the product catalog (seeded only, no CRUD).
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
   user per role. Tests reuse it as a fixture.
