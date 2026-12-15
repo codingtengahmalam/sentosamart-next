@@ -1,0 +1,19 @@
+# Local development PostgreSQL. The project name is pinned so every git
+# worktree shares ONE container; each worktree uses its own database on it.
+# Host port 54329 (5432 is often taken by another local Postgres).
+name: sentosamart
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sentosamart
+    ports: ["54329:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      retries: 30
+volumes:
+  pgdata: {}
