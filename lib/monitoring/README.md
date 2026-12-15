@@ -6,18 +6,22 @@ caller of a function in this folder. Business rules live here, not in `app/`.
 ## Conventions
 
 - **Context first.** Every function takes a `MonitoringContext` (`context.ts`) as
-  its first argument: `{ db }` today; later the email sender and Store System
-  client join it. Never import `@/lib/db` (the app singleton) in this folder —
-  callers pass it in, tests pass the test database.
+  its first argument: the database, the email sender, Better Auth and the app
+  URL (`create-context.ts` wires them). Never import `@/lib/db` (the app
+  singleton) in this folder — the app passes `appContext()` from
+  `lib/server/context.ts`, tests pass `ctx` from `test/context.ts`.
 - **Actions take an explicit Reference Time.** Anything time-based (Pulls,
   late-store check, Scheduled Report runs) receives `referenceTime: ReferenceTime`
   as a parameter and never calls `new Date()` / `Date.now()` itself.
   Shape: `pullSales(ctx, { storeId }, referenceTime)`.
-- **Reads take the acting user.** Every read takes `user: ActingUser` and returns
-  only what that user's Location Scope allows; out of scope is answered exactly
-  like a missing record (not found). Until ticket #4, `ActingUser` is a stub that
-  sees all Stores (`STUB_ALL_STORES_USER`); prefix it `_user` where not yet used.
+- **Reads take the acting user.** Every read takes `user: ActingUser` (role and
+  Location Scope) and returns only what that scope allows; start from
+  `scope.ts` (`listVisibleStores`, `storeScopeCondition`, `requireVisibleStore`).
+  Out of scope is answered exactly like a missing record: throw `NotFoundError`
+  (`errors.ts`); pages turn it into `notFound()`.
   Shape: `listRegionsWithStores(ctx, user)`.
+- **Role checks live here too.** Admin-only functions refuse other roles with
+  `NotFoundError`; server actions only pass the signed-in user along.
 - **No Next.js imports** (`next/*`, `server-only`, cookies, headers) here, so the
   layer runs under Vitest and in scripts. Next-specific glue stays in `app/`.
 - **Domain words from `GLOSSARY.md`** in names and types (Region, Store, Pull,
@@ -26,10 +30,15 @@ caller of a function in this folder. Business rules live here, not in `app/`.
 
 ## Files
 
-- `context.ts` — `MonitoringContext`, `ReferenceTime`, `ActingUser` (stub).
+- `context.ts` — `MonitoringContext`, `ReferenceTime`, `LocationScope`, `ActingUser`.
+- `create-context.ts` — builds a context from a database, email sender and auth secret.
+- `errors.ts` — `NotFoundError` (missing or out of scope), `ValidationError`.
+- `scope.ts` — the Stores a user's Location Scope allows.
+- `users.ts` — users, roles, Location Scope, login, set-password email, last visit.
 - `locations.ts` — Regions and Stores.
 - `catalog.ts` — the product catalog (seeded only, no CRUD).
-- `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent). Tests reuse it as a fixture.
+- `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
+  user per role. Tests reuse it as a fixture.
 
 ## Tests
 
@@ -42,19 +51,23 @@ never query tables directly to assert. They run against real PostgreSQL:
 - `test/setup.ts` truncates every table before each test, so each test seeds what
   it needs (e.g. `await seedDemoData(ctx)`) and the suite gives the same result
   on every run.
-- `test/context.ts` exports `ctx` (and `testDb`) pointed at the test database.
-  Later fakes (email outbox, in-process simulator) are added to this `ctx`.
+- `test/context.ts` exports `ctx` (and `testDb`) pointed at the test database,
+  and `outbox`: every email the service layer sends lands there (cleared before
+  each test; `outbox.failNext(n)` makes sends fail). Never Resend.
+- `test/fixtures.ts`: `givenDemoLocations(ctx)`, `givenUser(ctx, { role, region, store })`
+  and `ALL_STORES_READER` for reads that are not about scope.
 - Test files run one at a time (`fileParallelism: false`) because they share one
   database.
 
 ```ts
 import { ctx } from "@/test/context";
-import { STUB_ALL_STORES_USER } from "./context";
+import { givenDemoLocations, givenUser } from "@/test/fixtures";
 
 it("...", async () => {
-  await seedDemoData(ctx);
-  const regions = await listRegionsWithStores(ctx, STUB_ALL_STORES_USER);
-  expect(regions).toHaveLength(3);
+  await givenDemoLocations(ctx);
+  const manager = await givenUser(ctx, { role: "regional_manager", region: "Jawa Barat" });
+  const regions = await listRegionsWithStores(ctx, manager);
+  expect(regions.map((r) => r.name)).toEqual(["Jawa Barat"]);
 });
 ```
 

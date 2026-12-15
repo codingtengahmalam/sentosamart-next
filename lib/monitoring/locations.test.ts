@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { ctx } from "@/test/context";
+import { ALL_STORES_READER } from "@/test/fixtures";
 
-import { STUB_ALL_STORES_USER } from "./context";
 import { listRegionsWithStores } from "./locations";
 import { seedDemoData } from "./seed";
 
@@ -10,7 +10,7 @@ describe("listRegionsWithStores", () => {
   it("returns the 3 seeded Regions, each with 3 Not Connected Stores", async () => {
     await seedDemoData(ctx);
 
-    const regions = await listRegionsWithStores(ctx, STUB_ALL_STORES_USER);
+    const regions = await listRegionsWithStores(ctx, ALL_STORES_READER);
 
     expect(regions).toHaveLength(3);
     for (const region of regions) {
@@ -24,7 +24,7 @@ describe("listRegionsWithStores", () => {
   });
 
   it("returns nothing when no Region exists", async () => {
-    expect(await listRegionsWithStores(ctx, STUB_ALL_STORES_USER)).toEqual([]);
+    expect(await listRegionsWithStores(ctx, ALL_STORES_READER)).toEqual([]);
   });
 });
 
@@ -33,7 +33,7 @@ describe("seedDemoData", () => {
     await seedDemoData(ctx);
     await seedDemoData(ctx);
 
-    const regions = await listRegionsWithStores(ctx, STUB_ALL_STORES_USER);
+    const regions = await listRegionsWithStores(ctx, ALL_STORES_READER);
 
     expect(regions).toHaveLength(3);
     expect(regions.flatMap((r) => r.stores)).toHaveLength(9);
