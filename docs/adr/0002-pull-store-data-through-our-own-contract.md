@@ -1,0 +1,3 @@
+# Pull store data through our own contract, tested against a simulated store system
+
+Each store's system holds its own sales, stock and members and does not push data anywhere. Monitoring pulls from it on a schedule. There is no real store API, so we wrote the contract stores must expose: sales lines since a given time, current stock per batch, and members changed since a given time. A simulated store system inside this repo, turned on by a setting so it can also run on the demo server, implements that contract and produces test scenarios such as stockouts, sales drops and unresponsive stores. Connecting a real store means implementing the same contract on the store's side, not changing monitoring.
