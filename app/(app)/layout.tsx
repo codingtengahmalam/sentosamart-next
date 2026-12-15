@@ -8,7 +8,6 @@ import type { Freshness } from "@/components/shell/topbar"
 import { Button } from "@/components/ui/button"
 import { LoadingState } from "@/components/widgets/states"
 import { businessDayOf } from "@/lib/business-day"
-import { readConfig } from "@/lib/config"
 import { formatDateShort, formatTimeWib } from "@/lib/format"
 import { countAlertsNeedingAttention } from "@/lib/monitoring/alert-history"
 import { countLateStores } from "@/lib/monitoring/late"
@@ -42,7 +41,6 @@ async function salesFreshness(user: ActingUser): Promise<Freshness> {
 /** Sidebar and topbar for the signed-in user; the session is read behind Suspense. */
 async function SignedInShell({ children }: { children: ReactNode }) {
   const user = await requireUser()
-  const config = readConfig()
   const viewer = user.role !== "admin"
   await connection()
   const now = new Date()
@@ -56,7 +54,6 @@ async function SignedInShell({ children }: { children: ReactNode }) {
     <AppShell
       role={user.role}
       userName={user.name}
-      simulatorEnabled={config.simulatorEnabled}
       freshness={freshness}
       badges={{ stok: outOfStock, alert: alerts, statusData: late }}
       userAction={<LogoutButton />}

@@ -16,4 +16,11 @@ describe("readConfig", () => {
       readConfig({ ...base, BETTER_AUTH_URL: "https://demo.example.com", INTERNAL_BASE_URL: "http://127.0.0.1:3000" }).internalUrl,
     ).toBe("http://127.0.0.1:3000");
   });
+
+  it("refuses the committed demo simulator token in production", () => {
+    const on = { ...base, SIMULATOR_ENABLED: "true" } as NodeJS.ProcessEnv;
+    expect(() => readConfig(on)).toThrow(/SIMULATOR_ACCESS_TOKEN/);
+    expect(readConfig({ ...on, SIMULATOR_ACCESS_TOKEN: "t".repeat(24) }).simulatorAccessToken).toBe("t".repeat(24));
+    expect(readConfig({ ...on, NODE_ENV: "development" }).simulatorEnabled).toBe(true);
+  });
 });

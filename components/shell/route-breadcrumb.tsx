@@ -23,6 +23,6 @@ export function crumbsForPath(menu: MenuEntry[], pathname: string): Crumb[] {
 export function RouteBreadcrumb({ role }: { role: Role }) {
   const pathname = usePathname()
   return (
-    <TopbarBreadcrumb crumbs={crumbsForPath(menuForRole(role, { simulatorEnabled: true }), pathname)} />
+    <TopbarBreadcrumb crumbs={crumbsForPath(menuForRole(role), pathname)} />
   )
 }

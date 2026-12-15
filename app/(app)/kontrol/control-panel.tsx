@@ -11,6 +11,7 @@ import { InlineBanner } from "@/components/widgets/inline-banner"
 import { Panel } from "@/components/widgets/panel"
 import { SelectField } from "@/components/widgets/select-field"
 import { StatusPill } from "@/components/widgets/status-pill"
+import { toWibDateTimeInput } from "@/lib/business-day"
 import { formatBusinessDay, formatDayRange, formatNumber } from "@/lib/format"
 import type { PullProgress, StorePullResult } from "@/lib/monitoring/pulls"
 
@@ -96,11 +97,6 @@ function ReportRunBanner({ state }: { state: ReportRunState }) {
   )
 }
 
-/** "2026-12-15T10:00" for the current minute, in WIB, from the browser's clock. */
-function nowInWib(): string {
-  return new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 16)
-}
-
 export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenceTime: string; stores: StoreOption[] }) {
   const router = useRouter()
   const [referenceTime, setReferenceTime] = useState(defaultReferenceTime)
@@ -181,7 +177,7 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
               onChange={(e) => setReferenceTime(e.target.value)}
               className="w-[220px]"
             />
-            <Button type="button" variant="outline" onClick={() => setReferenceTime(nowInWib())}>
+            <Button type="button" variant="outline" onClick={() => setReferenceTime(toWibDateTimeInput(new Date()))}>
               Sekarang
             </Button>
           </div>

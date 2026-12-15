@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
 import { connection } from "next/server"
 import { Suspense } from "react"
 
@@ -9,7 +8,6 @@ import { Panel } from "@/components/widgets/panel"
 import { LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
 import { businessDayOf, toWibDateTimeInput } from "@/lib/business-day"
-import { readConfig } from "@/lib/config"
 import { formatDateShort, formatTime } from "@/lib/format"
 import { listPullStatus, type StorePullStatus } from "@/lib/monitoring/pulls"
 import { listCarriedProducts } from "@/lib/monitoring/stock"
@@ -31,7 +29,9 @@ function when(at: Date | null) {
 
 async function ControlContent() {
   const actor = await requireRole("admin")
-  if (!readConfig().simulatorEnabled) notFound()
+  // Pulls, the late check and report runs always work (ADR 0005); the
+  // scenarios need the simulated Store System (ADR 0002).
+  const simulator = appSimulator()
   await connection()
   const now = new Date()
   const ctx = appContext()
@@ -39,11 +39,11 @@ async function ControlContent() {
   const status = allStatus.filter((s) => s.storeStatus !== "deactivated")
   const products = new Map<string, string>(carried.map((c) => [c.productCode, c.productName]))
   const storeName = new Map(status.map((s) => [s.storeCode, s.storeName]))
-  const silent = (appSimulator()?.scenarios.notResponding() ?? []).map((code) => ({
+  const silent = (simulator?.scenarios.notResponding() ?? []).map((code) => ({
     code,
     name: storeName.get(code) ?? code,
   }))
-  const active = (appSimulator()?.scenarios.outOfStock() ?? []).map((a) => ({
+  const active = (simulator?.scenarios.outOfStock() ?? []).map((a) => ({
     ...a,
     storeName: storeName.get(a.storeCode) ?? a.storeCode,
     productName: products.get(a.productCode) ?? a.productCode,
@@ -59,26 +59,30 @@ async function ControlContent() {
         defaultReferenceTime={toWibDateTimeInput(now)}
         stores={status.map((s) => ({ id: s.storeId, code: s.storeCode, name: s.storeName }))}
       />
-      <OutOfStockScenarioPanel
-        stores={status.map((s) => ({
-          code: s.storeCode,
-          name: s.storeName,
-          products: carried
-            .filter((c) => c.storeId === s.storeId)
-            .map((c) => ({ code: c.productCode, name: c.productName })),
-        }))}
-        active={active}
-      />
-      <SalesDropScenarioPanel
-        stores={status.map((s) => ({ code: s.storeCode, name: s.storeName }))}
-        defaultDay={businessDayOf(now)}
-        active={(appSimulator()?.scenarios.salesDrops() ?? []).map((d) => ({
-          ...d,
-          code: d.storeCode,
-          name: storeName.get(d.storeCode) ?? d.storeCode,
-        }))}
-      />
-      <NotRespondingScenarioPanel stores={status.map((s) => ({ code: s.storeCode, name: s.storeName }))} silent={silent} />
+      {simulator && (
+        <>
+          <OutOfStockScenarioPanel
+            stores={status.map((s) => ({
+              code: s.storeCode,
+              name: s.storeName,
+              products: carried
+                .filter((c) => c.storeId === s.storeId)
+                .map((c) => ({ code: c.productCode, name: c.productName })),
+            }))}
+            active={active}
+          />
+          <SalesDropScenarioPanel
+            stores={status.map((s) => ({ code: s.storeCode, name: s.storeName }))}
+            defaultDay={businessDayOf(now)}
+            active={simulator.scenarios.salesDrops().map((d) => ({
+              ...d,
+              code: d.storeCode,
+              name: storeName.get(d.storeCode) ?? d.storeCode,
+            }))}
+          />
+          <NotRespondingScenarioPanel stores={status.map((s) => ({ code: s.storeCode, name: s.storeName }))} silent={silent} />
+        </>
+      )}
       <Panel title="Tarikan terakhir per toko">
         <DataTable<StorePullStatus>
           rows={status}
