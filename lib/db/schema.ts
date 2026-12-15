@@ -154,6 +154,7 @@ export const saleLines = pgTable(
   (t) => [
     primaryKey({ columns: [t.storeId, t.transactionNo, t.lineNo] }),
     index("sale_lines_store_day_idx").on(t.storeId, t.businessDay),
+    index("sale_lines_store_sold_at_idx").on(t.storeId, t.soldAt),
     index("sale_lines_day_idx").on(t.businessDay),
     index("sale_lines_member_card_idx").on(t.memberCardNo),
   ],
