@@ -22,6 +22,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Nested agent git worktrees (each is linted in its own checkout).
+    ".claude/worktrees/**",
   ]),
 ]);
 
