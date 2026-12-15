@@ -14,8 +14,9 @@ function instant(value: string | null): Date | null {
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Serves the Store System contract over HTTP for `/<store code>/sales` and
- * `/<store code>/sales/daily` (the path after `/api/sim/stores`).
+ * Serves the Store System contract over HTTP for `/<store code>/sales`,
+ * `/<store code>/sales/daily` and `/<store code>/stock` (the path after
+ * `/api/sim/stores`).
  */
 export async function handleSimulatorRequest(
   simulator: Simulator,
@@ -25,7 +26,7 @@ export async function handleSimulatorRequest(
   if (request.method !== "GET") return json(405, { error: "Method not allowed" });
   const [storeCode, ...rest] = path;
   const route = rest.join("/");
-  if (!storeCode || (route !== "sales" && route !== "sales/daily")) return json(404, { error: "Not found" });
+  if (!storeCode || !["sales", "sales/daily", "stock"].includes(route)) return json(404, { error: "Not found" });
 
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const params = new URL(request.url).searchParams;
@@ -34,6 +35,7 @@ export async function handleSimulatorRequest(
   const store = simulator.storeSystem(decodeURIComponent(storeCode), token);
 
   try {
+    if (route === "stock") return json(200, { batches: await store.stockBatches({ asOf }) });
     if (route === "sales") {
       const since = instant(params.get("since"));
       if (!since) return json(400, { error: "since is required (ISO 8601)" });

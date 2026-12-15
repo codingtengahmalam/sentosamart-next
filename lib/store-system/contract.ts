@@ -7,6 +7,7 @@
  * `Authorization: Bearer <access token>`):
  * - `GET /sales?since=<ISO>&until=<ISO>&asOf=<ISO>` → `{ lines: SaleLine[] }`
  * - `GET /sales/daily?from=<YYYY-MM-DD>&to=<YYYY-MM-DD>&asOf=<ISO>` → `{ days: DailyNetSales[] }`
+ * - `GET /stock?asOf=<ISO>` → `{ batches: StockBatch[] }`
  */
 
 export type SaleLineType = "sale" | "return" | "void";
@@ -29,6 +30,18 @@ export type SaleLine = {
 /** The Store System's own Net Sales total for one Business Day, up to `asOf`. */
 export type DailyNetSales = { businessDay: string; netSales: number };
 
+/**
+ * Current stock of one Batch: one product at one Store sharing an expiry
+ * date. A product with no stock may be listed with quantity 0 or left out.
+ */
+export type StockBatch = {
+  batchNo: string;
+  productCode: string;
+  quantity: number;
+  /** `YYYY-MM-DD`. */
+  expiryDate: string;
+};
+
 export type SalesWindow = {
   /** Lines strictly after this instant. */
   since: Date;
@@ -44,6 +57,8 @@ export type SalesWindow = {
 export interface StoreSystem {
   salesLines(window: SalesWindow): Promise<SaleLine[]>;
   dailyNetSales(range: { from: string; to: string; asOf: Date }): Promise<DailyNetSales[]>;
+  /** Stock per Batch as of `asOf`. */
+  stockBatches(at: { asOf: Date }): Promise<StockBatch[]>;
 }
 
 /** How monitoring reaches one Store's Store System. */

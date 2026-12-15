@@ -19,7 +19,7 @@ import { createRandom, hashSeed, shuffled } from "./random";
 const HOURLY_CURVE = [3, 4, 5, 6, 7, 8, 7, 6, 6, 7, 9, 11, 10, 7, 4] as const;
 const OPENING_HOUR = 7;
 /** Lines per transaction, 1 to 5, averaging 3. */
-const LINE_COUNT_WEIGHTS = [15, 20, 30, 20, 15] as const;
+export const LINE_COUNT_WEIGHTS = [15, 20, 30, 20, 15] as const;
 const WEEKDAY_FACTOR = [1.25, 0.95, 0.95, 0.95, 1, 1.1, 1.25] as const;
 
 const MEMBER_SHARE = 0.4;
@@ -78,7 +78,7 @@ export function storeProfile(code: string): StoreProfile {
 }
 
 const profiles = new Map<string, StoreProfile>();
-function cachedProfile(code: string): StoreProfile {
+export function cachedProfile(code: string): StoreProfile {
   let profile = profiles.get(code);
   if (!profile) {
     profile = storeProfile(code);

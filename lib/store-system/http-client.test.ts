@@ -44,6 +44,16 @@ describe("The HTTP Store System client against the simulator's routes", () => {
     );
   });
 
+  it("reads the current stock per Batch", async () => {
+    const store = http({ code: "JKT-01", storeSystemUrl: `${BASE}/JKT-01`, accessToken: "token-uji" });
+
+    const batches = await store.stockBatches({ asOf });
+
+    expect(batches.length).toBeGreaterThan(0);
+    expect(batches).toEqual(await simulator.storeSystem("JKT-01", "token-uji").stockBatches({ asOf }));
+    expect(batches.every((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.expiryDate) && Number.isInteger(b.quantity))).toBe(true);
+  });
+
   it("fails with the Store System's answer when the token is wrong", async () => {
     const store = http({ code: "JKT-01", storeSystemUrl: `${BASE}/JKT-01`, accessToken: "salah" });
 

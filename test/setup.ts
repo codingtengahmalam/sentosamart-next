@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeEach } from "vitest";
 
-import { outbox, testDb } from "./context";
+import { outbox, simulator, testDb } from "./context";
 
 // Every test starts from an empty database. Tests seed what they need.
 beforeEach(async () => {
@@ -12,6 +12,7 @@ beforeEach(async () => {
   const tables = result.rows.map((r) => `"${r.tablename}"`).join(", ");
   await testDb.execute(sql.raw(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`));
   outbox.clear();
+  simulator.scenarios.reset();
 });
 
 afterAll(async () => {
