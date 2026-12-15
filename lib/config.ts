@@ -1,0 +1,32 @@
+/**
+ * Runtime configuration from the environment (see env.example). Read at
+ * request time, never at import, so one Docker image serves any environment.
+ */
+export type AppConfig = {
+  /** Public base URL of the app; links in emails point here. */
+  appUrl: string;
+  /** Better Auth secret, at least 32 characters. */
+  authSecret: string;
+  /** Resend API key. Without it, outside production, emails are printed to the server log. */
+  resendApiKey: string | undefined;
+  /** Sender, on a Resend-verified domain: "Monitoring Sentosa Mart <monitoring@example.com>". */
+  emailFrom: string;
+  /** Turns on the simulated Store System and the control page (ADR 0002, 0005). */
+  simulatorEnabled: boolean;
+};
+
+function required(env: NodeJS.ProcessEnv, name: string): string {
+  const value = env[name];
+  if (!value) throw new Error(`${name} is not set. See env.example.`);
+  return value;
+}
+
+export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  return {
+    appUrl: env.BETTER_AUTH_URL ?? "http://localhost:3000",
+    authSecret: required(env, "BETTER_AUTH_SECRET"),
+    resendApiKey: env.RESEND_API_KEY || undefined,
+    emailFrom: env.EMAIL_FROM ?? "Monitoring Sentosa Mart <onboarding@resend.dev>",
+    simulatorEnabled: env.SIMULATOR_ENABLED === "true",
+  };
+}

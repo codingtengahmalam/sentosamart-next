@@ -1,4 +1,9 @@
-import { integer, pgEnum, pgTable, text } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, integer, pgEnum, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+import { user } from "./auth-schema";
+
+export * from "./auth-schema";
 
 export const regions = pgTable("regions", {
   id: integer().primaryKey().generatedAlwaysAsIdentity(),
@@ -40,3 +45,36 @@ export const products = pgTable("products", {
   name: text().notNull(),
   category: productCategory().notNull(),
 });
+
+/** The five roles of the spec. Each user has exactly one (lib/roles.ts). */
+export const role = pgEnum("role", [
+  "admin",
+  "bi_lead",
+  "bi_analyst",
+  "regional_manager",
+  "store_manager",
+]);
+
+/**
+ * A user's role and Location Scope. The scope follows from the role: a
+ * Regional Manager has exactly one Region, a Store Manager exactly one Store,
+ * every other role sees all Stores.
+ */
+export const userAccess = pgTable(
+  "user_access",
+  {
+    userId: text()
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: role().notNull(),
+    regionId: integer().references(() => regions.id),
+    storeId: integer().references(() => stores.id),
+    lastVisitAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "user_access_scope_matches_role",
+      sql`((${t.role} = 'regional_manager') = (${t.regionId} is not null)) and ((${t.role} = 'store_manager') = (${t.storeId} is not null))`,
+    ),
+  ],
+);
