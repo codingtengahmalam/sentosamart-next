@@ -63,7 +63,6 @@ export async function resolveReportScope(
   }
 }
 
-/** A real `YYYY-MM-DD` date (not 2026-02-30). */
 /**
  * Reads every Store, for a scope authorised elsewhere: a signed print request
  * (checked against the asker when signed) or a Scheduled Report run.
@@ -80,6 +79,7 @@ export function reportFileName(label: string, range: ReportRange): string {
   return `laporan-${slug(label)}-${range.from}-sampai-${range.to}.pdf`;
 }
 
+/** A real `YYYY-MM-DD` date (not 2026-02-30). */
 const isDay = (value: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
 

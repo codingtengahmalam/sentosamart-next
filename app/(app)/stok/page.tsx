@@ -35,6 +35,7 @@ import {
 import { appContext } from "@/lib/server/context"
 import { locationParams, orNotFound } from "@/lib/server/location-params"
 import { requireRole } from "@/lib/server/session"
+import { VIEWER_ROLES } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Stok · Sentosa Mart" }
 
@@ -66,16 +67,16 @@ function Exportable({
 
 function Kpis({ overview, now }: { overview: StockOverview; now: Date }) {
   const notPulled = overview.storeCount - overview.pulledStoreCount
-  const stale = overview.pulledStoreCount - overview.currentStoreCount
+  const notCurrent = overview.pulledStoreCount - overview.currentStoreCount
   return (
     <KpiGrid min={210}>
       <KpiCard
         label="Toko dengan stok terbaru"
         value={`${formatNumber(overview.currentStoreCount)} / ${formatNumber(overview.storeCount)}`}
         caption={
-          stale > 0 && overview.oldestStaleStockPullAt ? (
+          notCurrent > 0 && overview.oldestNotCurrentStockPullAt ? (
             <span className="text-warning">
-              {stale} toko belum diperbarui sejak {formatMoment(overview.oldestStaleStockPullAt, now)}
+              {notCurrent} toko belum diperbarui sejak {formatMoment(overview.oldestNotCurrentStockPullAt, now)}
             </span>
           ) : notPulled > 0 ? (
             <span className="text-content-secondary">{notPulled} toko belum pernah ditarik stoknya</span>
@@ -174,7 +175,7 @@ function PerMonthTables({ data, exportOptions }: { data: StockoutsPerMonth; expo
 }
 
 async function LevelTable({ storeId, now, hint }: { storeId: number; now: Date; hint: boolean }) {
-  const user = await requireRole("bi_lead", "bi_analyst", "regional_manager", "store_manager")
+  const user = await requireRole(...VIEWER_ROLES)
   const levels = await orNotFound(stockLevels(appContext(), user, storeId))
   return (
     <div className="flex flex-col gap-3">
@@ -221,7 +222,7 @@ async function LevelTable({ storeId, now, hint }: { storeId: number; now: Date; 
 }
 
 async function StockContent({ searchParams }: { searchParams: PageProps<"/stok">["searchParams"] }) {
-  const user = await requireRole("bi_lead", "bi_analyst", "regional_manager", "store_manager")
+  const user = await requireRole(...VIEWER_ROLES)
   const params = await searchParams
   const location = locationParams(params)
   await connection()

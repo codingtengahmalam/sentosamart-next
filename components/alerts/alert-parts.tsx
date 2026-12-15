@@ -3,16 +3,10 @@ import { BellIcon } from "lucide-react"
 import { Panel, PanelLink } from "@/components/widgets/panel"
 import { EmptyState } from "@/components/widgets/states"
 import { StatusPill, type PillTone } from "@/components/widgets/status-pill"
-import { formatMoment, formatPercent } from "@/lib/format"
-import type { AlertRow, AlertStatus } from "@/lib/monitoring/alert-history"
+import { ALERT_KIND_LABEL, alertHeadline, type AlertRow, type AlertStatus } from "@/lib/monitoring/alert-history"
 import type { AlertKind } from "@/lib/monitoring/alerts"
+import { formatMoment } from "@/lib/format"
 import { cn } from "@/lib/utils"
-
-export const ALERT_KIND_LABEL: Record<AlertKind, string> = {
-  stockout: "Stok habis",
-  sales_drop: "Penjualan turun",
-  late_store: "Data telat",
-}
 
 const KIND_TONE: Record<AlertKind, PillTone> = {
   stockout: "negative",
@@ -22,22 +16,6 @@ const KIND_TONE: Record<AlertKind, PillTone> = {
 
 export function AlertKindPill({ kind }: { kind: AlertKind }) {
   return <StatusPill tone={KIND_TONE[kind]}>{ALERT_KIND_LABEL[kind]}</StatusPill>
-}
-
-/** What happened, in one line: "Minyak goreng 2 L habis", "Penjualan −24,0% dari rata-rata Sabtu". */
-export function alertHeadline(alert: AlertRow): string {
-  switch (alert.kind) {
-    case "stockout":
-      return `${alert.productName ?? "Produk"} habis`
-    case "sales_drop":
-      return alert.salesDrop
-        ? `Penjualan −${formatPercent(Math.abs(alert.salesDrop.change))} dari rata-rata ${alert.salesDrop.weekday}`
-        : "Penjualan turun"
-    case "late_store":
-      return alert.lateSince
-        ? `Tidak ada data baru sejak ${formatMoment(alert.lateSince, alert.raisedAt)}`
-        : "Data toko belum pernah lengkap"
-  }
 }
 
 /** "Aktif" in red, "Pulih" in green; Sales Drop Alerts have no status. */

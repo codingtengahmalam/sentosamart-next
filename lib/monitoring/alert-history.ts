@@ -2,11 +2,42 @@ import { and, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "driz
 
 import { businessDayOf, startOfBusinessDay } from "@/lib/business-day";
 import { alertRecipients, alerts, latePeriods, products, regions, stockouts, stores } from "@/lib/db/schema";
+import { formatMoment, formatPercent } from "@/lib/format";
 
 import type { AlertKind } from "./alerts";
 import type { ActingUser, MonitoringContext } from "./context";
 import type { SalesDropDetails } from "./sales-drop";
 import { storeScopeCondition } from "./scope";
+
+/** How the UI and exports name each Alert kind. */
+export const ALERT_KIND_LABEL: Record<AlertKind, string> = {
+  stockout: "Stok habis",
+  sales_drop: "Penjualan turun",
+  late_store: "Data telat",
+};
+
+/** The Alert page's `jenis` filter values (also used by its export). */
+export const ALERT_FILTER_KIND: Record<string, AlertKind> = {
+  "stok-habis": "stockout",
+  "penjualan-turun": "sales_drop",
+  "data-telat": "late_store",
+};
+
+/** What happened, in one line: "Minyak goreng 2 L habis", "Penjualan −24,0% dari rata-rata Sabtu". */
+export function alertHeadline(alert: AlertRow): string {
+  switch (alert.kind) {
+    case "stockout":
+      return `${alert.productName ?? "Produk"} habis`;
+    case "sales_drop":
+      return alert.salesDrop
+        ? `Penjualan −${formatPercent(Math.abs(alert.salesDrop.change))} dari rata-rata ${alert.salesDrop.weekday}`
+        : "Penjualan turun";
+    case "late_store":
+      return alert.lateSince
+        ? `Tidak ada data baru sejak ${formatMoment(alert.lateSince, alert.raisedAt)}`
+        : "Data toko belum pernah lengkap";
+  }
+}
 
 /**
  * Stockout and Late Store Alerts are `active` while their Stockout or Late

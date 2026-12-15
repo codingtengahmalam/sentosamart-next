@@ -56,15 +56,6 @@ export async function listVisibleStores(
     .orderBy(asc(stores.code));
 }
 
-/** The ids of the Stores the user may see. */
-export async function visibleStoreIds(
-  ctx: MonitoringContext,
-  user: ActingUser,
-  options: { statuses?: StoreStatus[] } = {},
-): Promise<number[]> {
-  return (await listVisibleStores(ctx, user, options)).map((s) => s.id);
-}
-
 /** One Store, or NotFoundError when it is missing or outside the user's scope. */
 export async function requireVisibleStore(
   ctx: MonitoringContext,

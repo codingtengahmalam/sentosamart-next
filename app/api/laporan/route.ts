@@ -4,27 +4,12 @@ import {
   reportFileName,
   resolveReportScope,
   validateReportRange,
-  type ReportScope,
 } from "@/lib/monitoring/reports";
 import { appContext } from "@/lib/server/context";
+import { reportScopeField } from "@/lib/server/forms";
 import { getCurrentUser } from "@/lib/server/session";
 
 const notFound = () => Response.json({ error: "Tidak ditemukan" }, { status: 404 });
-
-/** The builder's form: `cakupan` semua | wilayah | toko, `wilayah` or `toko`, and `dari`/`sampai`. */
-function scopeOf(form: FormData): ReportScope | null {
-  const id = (name: string) => Number(form.get(name));
-  switch (form.get("cakupan")) {
-    case "semua":
-      return { kind: "all" };
-    case "wilayah":
-      return Number.isSafeInteger(id("wilayah")) ? { kind: "region", regionId: id("wilayah") } : null;
-    case "toko":
-      return Number.isSafeInteger(id("toko")) ? { kind: "store", storeId: id("toko") } : null;
-    default:
-      return null;
-  }
-}
 
 /**
  * "Buat PDF": checks the scope against the user's Location Scope and the
@@ -34,7 +19,7 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return notFound();
   const form = await request.formData();
-  const scope = scopeOf(form);
+  const scope = reportScopeField(form);
   if (!scope) return Response.json({ error: "Pilih cakupan laporan." }, { status: 400 });
   const now = new Date();
   const ctx = appContext();

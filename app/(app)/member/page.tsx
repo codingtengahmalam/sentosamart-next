@@ -28,6 +28,7 @@ import { placeLabel } from "@/lib/exports/labels"
 import { appContext } from "@/lib/server/context"
 import { locationParams, orNotFound } from "@/lib/server/location-params"
 import { requireRole } from "@/lib/server/session"
+import { VIEWER_ROLES } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Member card · Sentosa Mart" }
 
@@ -95,7 +96,7 @@ function InactiveTable({ rows, total, search }: { rows: InactiveMember[]; total:
 }
 
 async function MemberContent({ searchParams }: { searchParams: PageProps<"/member">["searchParams"] }) {
-  const user = await requireRole("bi_lead", "bi_analyst", "regional_manager", "store_manager")
+  const user = await requireRole(...VIEWER_ROLES)
   const params = await searchParams
   const location = locationParams(params)
   const search = typeof params.cari === "string" ? params.cari.trim().slice(0, 100) : ""

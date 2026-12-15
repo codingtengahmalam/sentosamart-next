@@ -13,24 +13,19 @@ import {
 } from "@/lib/monitoring/users"
 import { ROLES, type Role } from "@/lib/roles"
 import { appContext } from "@/lib/server/context"
+import { formFailure, idField, textField, type FormState } from "@/lib/server/forms"
 import { requireUser } from "@/lib/server/session"
 
-export type UserFormState = { error?: string; field?: string; notice?: string }
+export type UserFormState = FormState
 
 function accessFrom(form: FormData) {
-  const role = String(form.get("role") ?? "")
+  const role = textField(form, "role")
   if (!ROLES.includes(role as Role)) throw new ValidationError("Pilih peran", "role")
-  const number = (name: string) => {
-    const value = Number(form.get(name))
-    return Number.isSafeInteger(value) && value > 0 ? value : null
-  }
-  return { role: role as Role, regionId: number("regionId"), storeId: number("storeId") }
+  return { role: role as Role, regionId: idField(form, "regionId"), storeId: idField(form, "storeId") }
 }
 
 function failure(error: unknown): UserFormState {
-  if (error instanceof ValidationError) return { error: error.message, field: error.field }
-  if (error instanceof NotFoundError) return { error: "User tidak ditemukan." }
-  throw error
+  return error instanceof NotFoundError ? { error: "User tidak ditemukan." } : formFailure(error)
 }
 
 export async function createUserAction(_previous: UserFormState, form: FormData): Promise<UserFormState> {
@@ -38,8 +33,8 @@ export async function createUserAction(_previous: UserFormState, form: FormData)
   let created
   try {
     created = await createUser(appContext(), actor, {
-      name: String(form.get("name") ?? ""),
-      email: String(form.get("email") ?? ""),
+      name: textField(form, "name"),
+      email: textField(form, "email"),
       ...accessFrom(form),
     })
   } catch (error) {
@@ -51,7 +46,7 @@ export async function createUserAction(_previous: UserFormState, form: FormData)
 export async function saveUserAccessAction(_previous: UserFormState, form: FormData): Promise<UserFormState> {
   const actor = await requireUser()
   try {
-    await changeUserAccess(appContext(), actor, String(form.get("userId") ?? ""), accessFrom(form))
+    await changeUserAccess(appContext(), actor, textField(form, "userId"), accessFrom(form))
   } catch (error) {
     return failure(error)
   }
