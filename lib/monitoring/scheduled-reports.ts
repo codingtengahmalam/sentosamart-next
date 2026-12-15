@@ -4,10 +4,11 @@ import { addBusinessDays, businessDayOf, weekdayOf, type BusinessDay } from "@/l
 import { user } from "@/lib/db/auth-schema";
 import { regions, reportDeliveries, scheduledReportRecipients, scheduledReports, stores, userAccess } from "@/lib/db/schema";
 import { renderEmail } from "@/lib/email/layout";
+import { ROLE_LABELS } from "@/lib/roles";
 import { formatBusinessDay, formatDayRange, formatDelta, formatNumber, formatPercent, formatRupiah } from "@/lib/format";
 
 import { biLeads } from "./alerts";
-import type { ActingUser, MonitoringContext } from "./context";
+import type { ActingUser, MonitoringContext, ReferenceTime } from "./context";
 import { NotFoundError, ValidationError } from "./errors";
 import { slug } from "./exports";
 import { buildReportData, resolveAuthorisedScope, type ReportData, type ReportRange, type ReportScope } from "./reports";
@@ -33,13 +34,6 @@ export type RecipientOption = { id: string; name: string; email: string; roleLab
 function requireBiLead(actor: ActingUser) {
   if (actor.role !== "bi_lead") throw new NotFoundError();
 }
-
-const ROLE_LABEL: Record<string, string> = {
-  bi_lead: "BI lead",
-  bi_analyst: "BI analyst",
-  regional_manager: "Regional manager",
-  store_manager: "Store manager",
-};
 
 /**
  * Users whose Location Scope covers a Report's scope, who may receive it:
@@ -70,7 +64,7 @@ async function coveringUsers(ctx: MonitoringContext, scope: ReportScope): Promis
       ),
     )
     .orderBy(asc(user.name));
-  return rows.map((r) => ({ id: r.id, name: r.name, email: r.email, roleLabel: ROLE_LABEL[r.role] ?? r.role }));
+  return rows.map((r) => ({ id: r.id, name: r.name, email: r.email, roleLabel: ROLE_LABELS[r.role] }));
 }
 
 /** Checks a Report scope exists (a BI Lead sees every Store); a Deactivated Store takes no new schedule. */
@@ -121,7 +115,7 @@ export async function recipientCandidates(ctx: MonitoringContext, actor: ActingU
     id: r.id,
     name: r.name,
     email: r.email,
-    roleLabel: ROLE_LABEL[r.role] ?? r.role,
+    roleLabel: ROLE_LABELS[r.role],
     sees:
       r.role === "regional_manager"
         ? { kind: "region", regionId: r.regionId! }
@@ -237,6 +231,12 @@ export function nextDueDay(cadence: ReportCadence, today: BusinessDay): Business
   return day;
 }
 
+/** `day`, unless its period starts after the Store closed. */
+function dueWhileOpen(cadence: ReportCadence, day: BusinessDay, closedOn: BusinessDay | null): BusinessDay | null {
+  if (closedOn === null) return day;
+  return duePeriod(cadence, day)!.from <= closedOn ? day : null;
+}
+
 // ---------------------------------------------------------------------------
 // Reads
 
@@ -262,7 +262,13 @@ const scopeOf = (r: StoredReport): ReportScope =>
 
 async function loadReports(ctx: MonitoringContext, ids?: number[]) {
   const rows = await ctx.db
-    .select({ report: scheduledReports, regionName: regions.name, storeName: stores.name, storeStatus: stores.status })
+    .select({
+      report: scheduledReports,
+      regionName: regions.name,
+      storeName: stores.name,
+      storeStatus: stores.status,
+      deactivatedAt: stores.deactivatedAt,
+    })
     .from(scheduledReports)
     .leftJoin(regions, eq(regions.id, scheduledReports.regionId))
     .leftJoin(stores, eq(stores.id, scheduledReports.storeId))
@@ -286,11 +292,15 @@ async function loadReports(ctx: MonitoringContext, ids?: number[]) {
         )
         .orderBy(asc(user.name))
     : [];
-  return rows.map(({ report, regionName, storeName, storeStatus }) => ({
+  return rows.map(({ report, regionName, storeName, storeStatus, deactivatedAt }) => ({
     report,
     scope: scopeOf(report),
-    /** A Deactivated Store is no longer monitored, so a schedule for it is no longer due. */
-    stopped: storeStatus === "deactivated",
+    /**
+     * The Business Day a Store's Scheduled Report's Store was deactivated, or
+     * null. Periods starting by then still have data and are sent; later ones
+     * are not due (no longer monitored, its history stays in Reports).
+     */
+    closedOn: storeStatus === "deactivated" ? businessDayOf(deactivatedAt ?? new Date(0)) : null,
     scopeLabel: regionName ?? (storeName ? `${storeName}${storeStatus === "deactivated" ? " (nonaktif)" : ""}` : "Semua toko"),
     recipients: recipients.filter((r) => r.reportId === report.id).map(({ id, name, email }) => ({ id, name, email })),
   }));
@@ -304,14 +314,14 @@ export async function listScheduledReports(
 ): Promise<ScheduledReportRow[]> {
   requireBiLead(actor);
   const today = businessDayOf(now);
-  return (await loadReports(ctx)).map(({ report, scope, scopeLabel, recipients, stopped }) => ({
+  return (await loadReports(ctx)).map(({ report, scope, scopeLabel, recipients, closedOn }) => ({
     id: report.id,
     name: report.name,
     cadence: report.cadence,
     scope,
     scopeLabel,
     recipients,
-    nextDue: stopped ? null : nextDueDay(report.cadence, today),
+    nextDue: dueWhileOpen(report.cadence, nextDueDay(report.cadence, today), closedOn),
   }));
 }
 
@@ -468,12 +478,12 @@ const reasonOf = (error: unknown) => (error instanceof Error ? error.message : S
  * a period already sent is skipped, a send is tried up to 4 times, and a
  * final failure marks the Delivery Failed and emails every BI Lead.
  */
-export async function runDueReports(ctx: MonitoringContext, referenceTime: Date): Promise<DeliveryResult[]> {
+export async function runDueReports(ctx: MonitoringContext, referenceTime: ReferenceTime): Promise<DeliveryResult[]> {
   const day = businessDayOf(referenceTime);
   const results: DeliveryResult[] = [];
   const due = (await loadReports(ctx))
-    .filter((entry) => !entry.stopped)
     .map((entry) => ({ ...entry, period: duePeriod(entry.report.cadence, day) }))
+    .filter((entry) => entry.period !== null && (entry.closedOn === null || entry.period.from <= entry.closedOn))
     .filter((entry): entry is typeof entry & { period: ReportRange } => entry.period !== null)
     .sort((a, b) => CADENCES.indexOf(a.report.cadence) - CADENCES.indexOf(b.report.cadence) || a.report.id - b.report.id);
 
