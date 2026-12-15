@@ -48,7 +48,7 @@ export function appContext(): MonitoringContext {
       authPlugins: [nextCookies()],
       reportPdf: chromiumReportRenderer({
         internalUrl: config.internalUrl,
-        authSecret: config.authSecret,
+        signingKey: config.reportSigningKey,
         executablePath: config.chromiumExecutablePath,
       }),
     });

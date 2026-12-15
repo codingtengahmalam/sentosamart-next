@@ -11,11 +11,11 @@ import { signPrintToken } from "./print-token";
  */
 export function chromiumReportRenderer(options: {
   internalUrl: string;
-  authSecret: string;
+  signingKey: string;
   executablePath?: string;
 }): ReportPdfRenderer {
   return async (request) => {
-    const token = signPrintToken(request, options.authSecret, new Date());
+    const token = signPrintToken(request, options.signingKey, new Date());
     return renderReportPdf(
       { url: `${options.internalUrl}/internal/report-print?token=${encodeURIComponent(token)}` },
       { executablePath: options.executablePath },
