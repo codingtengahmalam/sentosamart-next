@@ -7,6 +7,13 @@ import { DEFAULT_SIMULATOR_ACCESS_TOKEN } from "@/lib/simulator/constants";
 export type AppConfig = {
   /** Public base URL of the app; links in emails point here. */
   appUrl: string;
+  /**
+   * Where the server reaches itself, for Chromium to open the internal print
+   * page: `http://127.0.0.1:3000` in the container. Defaults to `appUrl`.
+   */
+  internalUrl: string;
+  /** A Chromium to print PDFs with, instead of the one Playwright installs. */
+  chromiumExecutablePath: string | undefined;
   /** Better Auth secret, at least 32 characters. */
   authSecret: string;
   /** Resend API key. Without it, outside production, emails are printed to the server log. */
@@ -26,8 +33,11 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const appUrl = env.BETTER_AUTH_URL ?? "http://localhost:3000";
   return {
-    appUrl: env.BETTER_AUTH_URL ?? "http://localhost:3000",
+    appUrl,
+    internalUrl: env.INTERNAL_BASE_URL || appUrl,
+    chromiumExecutablePath: env.CHROMIUM_EXECUTABLE_PATH || undefined,
     authSecret: required(env, "BETTER_AUTH_SECRET"),
     resendApiKey: env.RESEND_API_KEY || undefined,
     emailFrom: env.EMAIL_FROM ?? "Monitoring Sentosa Mart <onboarding@resend.dev>",
