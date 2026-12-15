@@ -1,4 +1,3 @@
-import { readConfig } from "@/lib/config";
 import { NotFoundError, ValidationError } from "@/lib/monitoring/errors";
 import {
   RangeTooLongError,
@@ -7,8 +6,6 @@ import {
   validateReportRange,
   type ReportScope,
 } from "@/lib/monitoring/reports";
-import { renderReportPdf } from "@/lib/reports/pdf";
-import { signPrintToken } from "@/lib/reports/print-token";
 import { appContext } from "@/lib/server/context";
 import { getCurrentUser } from "@/lib/server/session";
 
@@ -39,17 +36,12 @@ export async function POST(request: Request) {
   const form = await request.formData();
   const scope = scopeOf(form);
   if (!scope) return Response.json({ error: "Pilih cakupan laporan." }, { status: 400 });
-  const config = readConfig();
   const now = new Date();
   const ctx = appContext();
   try {
     const resolved = await resolveReportScope(ctx, user, scope);
     const range = validateReportRange({ from: String(form.get("dari") ?? ""), to: String(form.get("sampai") ?? "") }, now);
-    const token = signPrintToken({ scope, range, generatedBy: user.name, generatedAt: now.getTime() }, config.authSecret, now);
-    const pdf = await renderReportPdf(
-      { url: `${config.internalUrl}/internal/report-print?token=${encodeURIComponent(token)}` },
-      { executablePath: config.chromiumExecutablePath },
-    );
+    const pdf = await ctx.reportPdf({ scope, range, generatedBy: user.name, generatedAt: now.getTime() });
     return new Response(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",
