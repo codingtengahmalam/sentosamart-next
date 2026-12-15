@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { products, regions, stores, user } from "@/lib/db/schema";
 import type { Role } from "@/lib/roles";
@@ -34,11 +34,25 @@ const DEMO_LOCATIONS = [
   },
 ] as const;
 
+/** The access token the simulated Store System accepts unless SIMULATOR_ACCESS_TOKEN says otherwise. */
+export const DEFAULT_SIMULATOR_ACCESS_TOKEN = "simulator-demo-token";
+
+/** The address of a Store's simulated Store System in this app (ADR 0002). */
+export function simulatedStoreSystemUrl(appUrl: string, code: string): string {
+  return new URL(`/api/sim/stores/${encodeURIComponent(code)}`, appUrl).toString();
+}
+
 /**
  * Seeds the demo's 3 Regions, 9 Not Connected Stores and 200 catalog products.
- * Safe to run more than once: existing rows are left as they are.
+ * Every Store points at the simulated Store System of this app.
+ * Safe to run more than once: existing rows are left as they are, except a
+ * Store without an address or token, which gets the simulator's.
  */
-export async function seedDemoData({ db }: MonitoringContext) {
+export async function seedDemoData(
+  { db, appUrl }: MonitoringContext,
+  options: { simulatorAccessToken?: string } = {},
+) {
+  const accessToken = options.simulatorAccessToken ?? DEFAULT_SIMULATOR_ACCESS_TOKEN;
   await db.transaction(async (tx) => {
     for (const location of DEMO_LOCATIONS) {
       await tx
@@ -51,8 +65,22 @@ export async function seedDemoData({ db }: MonitoringContext) {
         .where(eq(regions.name, location.region));
       await tx
         .insert(stores)
-        .values(location.stores.map((s) => ({ ...s, regionId: region.id })))
-        .onConflictDoNothing({ target: stores.code });
+        .values(
+          location.stores.map((s) => ({
+            ...s,
+            regionId: region.id,
+            storeSystemUrl: simulatedStoreSystemUrl(appUrl, s.code),
+            accessToken,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: stores.code,
+          set: {
+            storeSystemUrl: sql`excluded.store_system_url`,
+            accessToken: sql`excluded.access_token`,
+          },
+          setWhere: sql`${stores.storeSystemUrl} = '' or ${stores.accessToken} = ''`,
+        });
     }
     await tx
       .insert(products)

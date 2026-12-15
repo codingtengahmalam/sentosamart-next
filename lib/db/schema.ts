@@ -25,6 +25,13 @@ export const stores = pgTable("stores", {
     .notNull()
     .references(() => regions.id),
   status: storeStatus().notNull().default("not_connected"),
+  /** Base URL of the Store's own Store System (ADR 0002). */
+  storeSystemUrl: text().notNull(),
+  /** Write-only: sent to the Store System, never shown or returned after saving. */
+  accessToken: text().notNull(),
+  /** First successful Pull; from then on the Region is locked. */
+  connectedAt: timestamp({ withTimezone: true }),
+  deactivatedAt: timestamp({ withTimezone: true }),
 });
 
 /** Product categories, as accepted in docs/design/README.md. */
