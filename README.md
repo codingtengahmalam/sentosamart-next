@@ -77,6 +77,15 @@ bunx playwright-core install --only-shell chromium
 or point `CHROMIUM_EXECUTABLE_PATH` at an existing one. The test suite's PDF
 smoke test needs it too.
 
+A BI Lead schedules Reports under **Laporan terjadwal** (**+ Jadwal baru**):
+daily (yesterday), weekly (last Monday to Sunday, sent on Mondays) or monthly
+(last month, sent on the 1st), for a scope and recipients whose own scope
+covers it. Nothing sends on its own (ADR 0005): on **Kontrol demo**, pick a
+Reference Time and press **Kirim laporan jatuh tempo**. Each due period is
+emailed once with its PDF attached; a send that still fails after 4 attempts
+is Failed, emails every BI Lead, and is tried again by the next run.
+**Riwayat pengiriman** lists every Report Delivery.
+
 ### Exports
 
 Every data table has **Ekspor Excel/CSV**. The file holds the rows the page

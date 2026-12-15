@@ -4,6 +4,7 @@ import { refresh } from "next/cache"
 
 import { parseWibDateTime } from "@/lib/business-day"
 import { checkLateStores } from "@/lib/monitoring/late"
+import { runDueReports } from "@/lib/monitoring/scheduled-reports"
 import { appContext } from "@/lib/server/context"
 import { textField, type FormState } from "@/lib/server/forms"
 import { requireRole } from "@/lib/server/session"
@@ -100,5 +101,34 @@ export async function checkLateStoresAction(_previous: LateCheckState, form: For
   refresh()
   return {
     results: results.map((r) => ({ storeName: r.storeName, storeCode: r.storeCode, late: r.late, opened: r.opened })),
+  }
+}
+
+export type ReportRunState = {
+  error?: string
+  day?: string
+  results?: { reportName: string; from: string; to: string; outcome: "sent" | "failed" | "skipped"; attempts: number; reason?: string }[]
+}
+
+/**
+ * "Kirim laporan jatuh tempo": runs the Scheduled Reports due on the
+ * Reference Time's Business Day (spec #1, user story 66). Needs no simulator.
+ */
+export async function runDueReportsAction(_previous: ReportRunState, form: FormData): Promise<ReportRunState> {
+  await requireRole("admin")
+  const referenceTime = parseWibDateTime(textField(form, "referenceTime"))
+  if (!referenceTime) return { error: "Isi waktu acuan yang valid." }
+  const results = await runDueReports(appContext(), referenceTime)
+  refresh()
+  return {
+    day: textField(form, "referenceTime").slice(0, 10),
+    results: results.map((r) => ({
+      reportName: r.reportName,
+      from: r.period.from,
+      to: r.period.to,
+      outcome: r.outcome,
+      attempts: r.attempts,
+      reason: r.reason,
+    })),
   }
 }

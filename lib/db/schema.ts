@@ -339,3 +339,75 @@ export const members = pgTable(
   },
   (t) => [index("members_home_store_idx").on(t.homeStoreId)],
 );
+
+export const reportCadence = pgEnum("report_cadence", ["daily", "weekly", "monthly"]);
+export const reportScopeKind = pgEnum("report_scope_kind", ["all", "region", "store"]);
+
+/**
+ * Glossary: Scheduled Report. Cadence, scope and recipients; each run is
+ * started by hand from the control page (ADR 0005).
+ */
+export const scheduledReports = pgTable(
+  "scheduled_reports",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    name: text().notNull(),
+    cadence: reportCadence().notNull(),
+    scopeKind: reportScopeKind().notNull(),
+    regionId: integer().references(() => regions.id),
+    storeId: integer().references(() => stores.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "scheduled_reports_scope",
+      sql`((${t.scopeKind} = 'region') = (${t.regionId} is not null)) and ((${t.scopeKind} = 'store') = (${t.storeId} is not null))`,
+    ),
+  ],
+);
+
+/** Who receives a Scheduled Report: existing users whose Location Scope covers it. */
+export const scheduledReportRecipients = pgTable(
+  "scheduled_report_recipients",
+  {
+    scheduledReportId: integer()
+      .notNull()
+      .references(() => scheduledReports.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.scheduledReportId, t.userId] })],
+);
+
+/** `sending` claims a period while it is being sent, so a repeated run cannot send it twice. */
+export const reportDeliveryStatus = pgEnum("report_delivery_status", ["sending", "sent", "failed"]);
+
+/**
+ * Glossary: Report Delivery. One per Scheduled Report and period a run
+ * handles: sent, or failed after 4 attempts. A period already sent (or being
+ * sent) is never sent again; a failed one is tried again by the next run.
+ * Kept when its Scheduled Report is deleted, under the name it had.
+ */
+export const reportDeliveries = pgTable(
+  "report_deliveries",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    scheduledReportId: integer().references(() => scheduledReports.id, { onDelete: "set null" }),
+    reportName: text().notNull(),
+    periodFrom: date().notNull(),
+    periodTo: date().notNull(),
+    referenceTime: timestamp({ withTimezone: true }).notNull(),
+    status: reportDeliveryStatus().notNull(),
+    attempts: integer().notNull().default(0),
+    recipientCount: integer().notNull().default(0),
+    failureReason: text(),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("report_deliveries_one_per_period_idx")
+      .on(t.scheduledReportId, t.periodFrom, t.periodTo)
+      .where(sql`${t.status} <> 'failed'`),
+    index("report_deliveries_reference_time_idx").on(t.referenceTime),
+  ],
+);

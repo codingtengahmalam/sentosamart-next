@@ -4,6 +4,20 @@ import type { EmailSender } from "@/lib/email/types";
 import type { Role } from "@/lib/roles";
 import type { StoreSystemConnector } from "@/lib/store-system/contract";
 
+import type { ReportRange, ReportScope } from "./reports";
+
+/** A Report to print: its scope was checked against the asker (or the Scheduled Report's recipients). */
+export type ReportPdfRequest = {
+  scope: ReportScope;
+  range: ReportRange;
+  generatedBy: string;
+  /** Epoch milliseconds. */
+  generatedAt: number;
+};
+
+/** Prints a Report to PDF bytes. A rejected promise means no PDF. */
+export type ReportPdfRenderer = (request: ReportPdfRequest) => Promise<Buffer>;
+
 /**
  * Everything the service layer depends on, passed in explicitly so tests can
  * swap each part (`createMonitoringContext` builds it).
@@ -20,6 +34,11 @@ export type MonitoringContext = {
   setPasswordTokens: Map<string, string>;
   /** Opens a Store's Store System: HTTP in the app, the simulator in-process in tests. */
   storeSystems: StoreSystemConnector;
+  /**
+   * Prints a Report: Chromium on the internal print page in the app; a
+   * stand-in in service tests (a smoke test covers the real printing).
+   */
+  reportPdf: ReportPdfRenderer;
 };
 
 /**

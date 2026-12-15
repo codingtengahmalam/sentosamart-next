@@ -3,10 +3,12 @@ import { connection } from "next/server"
 import { Suspense } from "react"
 
 import { ReportBuilder, type ReportScopeChoice } from "@/components/reports/report-builder"
+import { DeliveryHistoryPanel, ScheduledReportsPanel } from "@/components/reports/schedule-panels"
 import { PageHeader } from "@/components/widgets/page-header"
 import { LoadingState } from "@/components/widgets/states"
 import { businessDayOf } from "@/lib/business-day"
 import { firstSalesDay } from "@/lib/monitoring/sales"
+import { listReportDeliveries, listScheduledReports } from "@/lib/monitoring/scheduled-reports"
 import { listVisibleStores } from "@/lib/monitoring/scope"
 import { appContext } from "@/lib/server/context"
 import { requireRole } from "@/lib/server/session"
@@ -51,6 +53,12 @@ async function LaporanContent({ searchParams }: { searchParams: PageProps<"/lapo
           min={(await firstSalesDay(ctx, user)) ?? undefined}
           max={today}
         />
+        {user.role === "bi_lead" && (
+          <div className="flex min-w-0 flex-col gap-4">
+            <ScheduledReportsPanel rows={await listScheduledReports(ctx, user, new Date())} />
+            <DeliveryHistoryPanel rows={await listReportDeliveries(ctx, user, { limit: 50 })} />
+          </div>
+        )}
       </div>
     </>
   )

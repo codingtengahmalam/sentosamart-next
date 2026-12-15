@@ -7,7 +7,8 @@ caller of a function in this folder. Business rules live here, not in `app/`.
 
 - **Context first.** Every function takes a `MonitoringContext` (`context.ts`) as
   its first argument: the database, the email sender, Better Auth and the app
-  URL (`create-context.ts` wires them). Never import `@/lib/db` (the app
+  URL, and the PDF renderer port `reportPdf` (`create-context.ts` wires them;
+  the app prints with Chromium, tests use `test/fake-report-pdf.ts`). Never import `@/lib/db` (the app
   singleton) in this folder — the app passes `appContext()` from
   `lib/server/context.ts`, tests pass `ctx` from `test/context.ts`.
 - **Actions take an explicit Reference Time.** Anything time-based (Pulls,
@@ -126,6 +127,18 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   overlap the range. Deactivated Stores keep their history here.
   `reportData` checks the user's scope; `buildReportData` serves the signed
   print page and Scheduled Report runs.
+- `scheduled-reports.ts` — Scheduled Reports (user stories 64–68): BI Leads
+  create, change and delete them; others get `NotFoundError`. A report has a
+  cadence (daily: yesterday; weekly: Monday to Sunday of last week; monthly:
+  last month), a scope (a Deactivated Store is refused) and recipients, who
+  must be active users whose Location Scope covers that scope (BI, the
+  Region's Regional Managers, the Store's Store Manager). `runDueReports`
+  sends the reports due on the Reference Time's Business Day: it claims each
+  period once (a second run skips it), re-checks recipients, builds the Report
+  and its PDF (`ctx.reportPdf`), and emails it with up to 4 attempts. A period
+  that still fails is recorded as Failed, every BI Lead gets "[Laporan gagal]",
+  and the next run tries it again. Deliveries keep the report's name, so the
+  history survives a deleted Scheduled Report.
 - `cursor.ts` — `cursorRows`: a query's rows in batches from a server-side
   cursor, so a large export never sits in memory whole.
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one

@@ -1,18 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import type { ReportRange, ReportScope } from "@/lib/monitoring/reports";
+import type { ReportPdfRequest } from "@/lib/monitoring/context";
 
 /** How long Chromium has to open the print page after a Report is asked for. */
 export const PRINT_TOKEN_TTL_MS = 2 * 60_000;
 
 /** What the print page renders: a scope already checked against the asker's Location Scope. */
-export type PrintRequest = {
-  scope: ReportScope;
-  range: ReportRange;
-  generatedBy: string;
-  /** Epoch milliseconds. */
-  generatedAt: number;
-};
+export type PrintRequest = ReportPdfRequest;
 
 type Payload = PrintRequest & { exp: number };
 
