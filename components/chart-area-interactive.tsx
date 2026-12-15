@@ -146,6 +146,7 @@ export function ChartAreaInteractive() {
 
   React.useEffect(() => {
     if (isMobile) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- scaffold sample, replaced in ticket #2
       setTimeRange("7d")
     }
   }, [isMobile])
