@@ -58,6 +58,20 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   (no comparison with fewer than 4). Longer periods compare with the
   previous period of the same length. Deactivated Stores are left out; Not
   Connected Stores show with zero sales.
+- `pulls.ts` also holds `pullStock`: current stock per Batch at a Reference
+  Time. Each stock Pull records the total per product
+  (`stock_observations`), which decides Carried Products and opens or closes
+  Stockouts. A stock Pull at a Reference Time earlier than the Store's last
+  one is skipped, so Stockouts stay in time order.
+- `alerts.ts` — Alerts recorded against their occurrence (unique
+  `occurrence`, e.g. `stockout:42`), so each is emailed once; one email per
+  recipient, each delivery recorded. A Region with no Regional Manager still
+  records the Alert.
+- `stock-alerts.ts` — the Stockout Alert email (board 12, "Stok habis").
+- `units-sold.ts` — units sold today and on an average same weekday.
+- `stock.ts` — stock reads: the Stok KPIs, products Out of Stock, Expiring
+  Soon Batches, Stockouts per month (in the month each starts), stock levels
+  per Store, and the sidebar count.
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
   user per role. Tests reuse it as a fixture.
 

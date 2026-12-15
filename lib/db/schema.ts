@@ -1,14 +1,16 @@
-import { sql } from "drizzle-orm";
+import { isNull, sql } from "drizzle-orm";
 import {
   check,
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 import { user } from "./auth-schema";
@@ -158,4 +160,135 @@ export const saleLines = pgTable(
     index("sale_lines_day_idx").on(t.businessDay),
     index("sale_lines_member_card_idx").on(t.memberCardNo),
   ],
+);
+
+/**
+ * A Store's current stock per Batch, as of its last successful stock Pull
+ * (replaced by every stock Pull).
+ */
+export const stockBatches = pgTable(
+  "stock_batches",
+  {
+    storeId: integer()
+      .notNull()
+      .references(() => stores.id),
+    productId: integer()
+      .notNull()
+      .references(() => products.id),
+    batchNo: text().notNull(),
+    quantity: integer().notNull(),
+    expiryDate: date().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.storeId, t.productId, t.batchNo] }),
+    index("stock_batches_expiry_idx").on(t.expiryDate),
+  ],
+);
+
+/**
+ * The total quantity per product seen by one stock Pull. Decides Carried
+ * Product, "carried during a period", and Stockout start and end.
+ */
+export const stockObservations = pgTable(
+  "stock_observations",
+  {
+    pullId: integer()
+      .notNull()
+      .references(() => pulls.id),
+    storeId: integer()
+      .notNull()
+      .references(() => stores.id),
+    productId: integer()
+      .notNull()
+      .references(() => products.id),
+    observedAt: timestamp({ withTimezone: true }).notNull(),
+    quantity: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.pullId, t.productId] }),
+    index("stock_observations_store_product_idx").on(t.storeId, t.productId, t.observedAt),
+  ],
+);
+
+/** Glossary: Carried Product. Recorded the first time a stock Pull sees it above zero. */
+export const carriedProducts = pgTable(
+  "carried_products",
+  {
+    storeId: integer()
+      .notNull()
+      .references(() => stores.id),
+    productId: integer()
+      .notNull()
+      .references(() => products.id),
+    firstCarriedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.productId] })],
+);
+
+/**
+ * Glossary: Stockout. From the first stock Pull that sees a Carried Product
+ * at zero until the first that sees it above zero. At most one open per
+ * Store and product.
+ */
+export const stockouts = pgTable(
+  "stockouts",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    storeId: integer()
+      .notNull()
+      .references(() => stores.id),
+    productId: integer()
+      .notNull()
+      .references(() => products.id),
+    startedAt: timestamp({ withTimezone: true }).notNull(),
+    endedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("stockouts_one_open_idx").on(t.storeId, t.productId).where(isNull(t.endedAt)),
+    index("stockouts_started_at_idx").on(t.startedAt),
+  ],
+);
+
+export const alertKind = pgEnum("alert_kind", ["stockout", "sales_drop", "late_store"]);
+
+/**
+ * Glossary: Alert. Recorded against its occurrence (`occurrence` is unique),
+ * so each occurrence is emailed once. Recorded even when nobody receives it.
+ */
+export const alerts = pgTable(
+  "alerts",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    kind: alertKind().notNull(),
+    /** e.g. `stockout:42`; one Alert per occurrence. */
+    occurrence: text().notNull().unique(),
+    storeId: integer()
+      .notNull()
+      .references(() => stores.id),
+    productId: integer().references(() => products.id),
+    stockoutId: integer().references(() => stockouts.id),
+    /** The Reference Time of the action that raised it. */
+    raisedAt: timestamp({ withTimezone: true }).notNull(),
+    /** The figures the email showed. */
+    details: jsonb().$type<Record<string, unknown>>(),
+  },
+  (t) => [index("alerts_store_raised_at_idx").on(t.storeId, t.raisedAt)],
+);
+
+export const alertDeliveryOutcome = pgEnum("alert_delivery_outcome", ["sent", "failed"]);
+
+/** One email of an Alert to one recipient. */
+export const alertRecipients = pgTable(
+  "alert_recipients",
+  {
+    alertId: integer()
+      .notNull()
+      .references(() => alerts.id),
+    userId: text().references(() => user.id, { onDelete: "set null" }),
+    name: text().notNull(),
+    email: text().notNull(),
+    outcome: alertDeliveryOutcome().notNull(),
+    error: text(),
+  },
+  (t) => [primaryKey({ columns: [t.alertId, t.email] })],
 );

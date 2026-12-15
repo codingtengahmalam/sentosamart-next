@@ -108,3 +108,30 @@ export async function requireVisibleRegion(
   if (!region) throw new NotFoundError();
   return region;
 }
+
+/** Narrows a read to one Region or one Store of the user's scope. */
+export type LocationFilter = { regionId?: number; storeId?: number };
+
+/**
+ * The live Stores (Deactivated left out) of the user's scope, narrowed to one
+ * Region or Store. A Region or Store outside the scope, or a Store outside the
+ * given Region, is not found.
+ */
+export async function liveStoresIn(
+  ctx: MonitoringContext,
+  user: ActingUser,
+  filter: LocationFilter,
+): Promise<VisibleStore[]> {
+  if (filter.regionId !== undefined) await requireVisibleRegion(ctx, user, filter.regionId);
+  if (filter.storeId !== undefined) {
+    const store = await requireVisibleStore(ctx, user, filter.storeId);
+    if (filter.regionId !== undefined && store.regionId !== filter.regionId) throw new NotFoundError();
+  }
+  // Deactivated Stores leave the live dashboards; their history stays in Reports.
+  const visible = await listVisibleStores(ctx, user, { statuses: ["connected", "not_connected"] });
+  return visible.filter(
+    (s) =>
+      (filter.regionId === undefined || s.regionId === filter.regionId) &&
+      (filter.storeId === undefined || s.id === filter.storeId),
+  );
+}

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, max, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, max, ne, sql } from "drizzle-orm";
 
 import {
   addBusinessDays,
@@ -7,13 +7,25 @@ import {
   startOfBusinessDay,
   type BusinessDay,
 } from "@/lib/business-day";
-import { products, pulls, saleLines, stores } from "@/lib/db/schema";
-import { StoreSystemError, type SaleLine } from "@/lib/store-system/contract";
+import {
+  carriedProducts,
+  products,
+  pulls,
+  saleLines,
+  stockBatches,
+  stockObservations,
+  stockouts,
+  stores,
+} from "@/lib/db/schema";
+import { StoreSystemError, type SaleLine, type StockBatch } from "@/lib/store-system/contract";
+
+import { recordAlert } from "./alerts";
 
 import type { ActingUser, MonitoringContext, ReferenceTime } from "./context";
 import { NotFoundError } from "./errors";
 import type { StoreStatus } from "./locations";
 import { listVisibleStores, storeScopeCondition } from "./scope";
+import { sendStockoutAlert } from "./stock-alerts";
 
 /** A Store's first successful sales Pull brings in this many days of history. */
 export const HISTORY_DAYS = 90;
@@ -40,6 +52,8 @@ export type StorePullResult = {
   firstPull: boolean;
   /** This Pull turned a Not Connected Store into a connected one. */
   becameConnected: boolean;
+  /** Stock Pulls: Stockouts this Pull opened. */
+  stockoutsOpened?: number;
 };
 
 export type PullProgress =
@@ -221,6 +235,41 @@ async function pullSalesOfStore(
   return { ...base, outcome: "success", recordCount, error: null, becameConnected };
 }
 
+const skipped = (store: PulledStore, error: string): StorePullResult => ({
+  storeId: store.id,
+  storeCode: store.code,
+  storeName: store.name,
+  outcome: "skipped",
+  recordCount: 0,
+  error,
+  firstPull: false,
+  becameConnected: false,
+});
+
+/** Pulls each target Store in turn; a Deactivated Store is skipped, a failure does not stop the others. */
+async function eachStore(
+  ctx: MonitoringContext,
+  target: PullTarget,
+  options: PullOptions,
+  pullOne: (store: PulledStore) => Promise<StorePullResult>,
+): Promise<StorePullResult[]> {
+  const targets = await storesToPull(ctx, target);
+  const results: StorePullResult[] = [];
+  for (const [index, store] of targets.entries()) {
+    options.onProgress?.({ phase: "start", storeCode: store.code, storeName: store.name, index, total: targets.length });
+    const result =
+      store.status === "deactivated" ? skipped(store, "Toko nonaktif tidak ditarik datanya") : await pullOne(store);
+    results.push(result);
+    options.onProgress?.({ phase: "done", index, total: targets.length, result });
+  }
+  return results;
+}
+
+async function productIdsByCode({ db }: MonitoringContext): Promise<Map<string, number>> {
+  const catalog = await db.select({ id: products.id, code: products.code }).from(products);
+  return new Map(catalog.map((p) => [p.code, p.id]));
+}
+
 /**
  * Pulls sales lines from one Store or from every active Store, one Store at a
  * time, at a Reference Time. The first successful Pull of a Store brings in
@@ -233,29 +282,169 @@ export async function pullSales(
   referenceTime: ReferenceTime,
   options: PullOptions = {},
 ): Promise<StorePullResult[]> {
-  const targets = await storesToPull(ctx, target);
-  const catalog = await ctx.db.select({ id: products.id, code: products.code }).from(products);
-  const productIds = new Map(catalog.map((p) => [p.code, p.id]));
-  const results: StorePullResult[] = [];
-  for (const [index, store] of targets.entries()) {
-    options.onProgress?.({ phase: "start", storeCode: store.code, storeName: store.name, index, total: targets.length });
-    const result =
-      store.status === "deactivated"
-        ? {
-            storeId: store.id,
-            storeCode: store.code,
-            storeName: store.name,
-            outcome: "skipped" as const,
-            recordCount: 0,
-            error: "Toko nonaktif tidak ditarik datanya",
-            firstPull: false,
-            becameConnected: false,
-          }
-        : await pullSalesOfStore(ctx, store, referenceTime, productIds, options.onProgress);
-    results.push(result);
-    options.onProgress?.({ phase: "done", index, total: targets.length, result });
+  const productIds = await productIdsByCode(ctx);
+  return eachStore(ctx, target, options, (store) =>
+    pullSalesOfStore(ctx, store, referenceTime, productIds, options.onProgress),
+  );
+}
+
+function isStockBatch(batch: unknown): batch is StockBatch {
+  const b = batch as StockBatch;
+  return (
+    typeof b?.batchNo === "string" &&
+    typeof b.productCode === "string" &&
+    Number.isInteger(b.quantity) &&
+    b.quantity >= 0 &&
+    typeof b.expiryDate === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(b.expiryDate)
+  );
+}
+
+type OpenedStockout = { stockoutId: number; alertId: number | null; productId: number };
+
+async function pullStockOfStore(
+  ctx: MonitoringContext,
+  store: PulledStore,
+  referenceTime: ReferenceTime,
+  productIds: Map<string, number>,
+): Promise<StorePullResult> {
+  const last = await lastSuccessfulPull(ctx, store.id, "stock");
+  if (last && referenceTime < last) {
+    return skipped(store, "Waktu acuan lebih awal dari tarikan stok terakhir toko ini");
   }
-  return results;
+  const base = { storeId: store.id, storeCode: store.code, storeName: store.name, firstPull: last === null };
+
+  let batches: { productId: number; batchNo: string; quantity: number; expiryDate: string }[];
+  let recordCount = 0;
+  try {
+    const received: unknown = await ctx.storeSystems(store).stockBatches({ asOf: referenceTime });
+    if (!Array.isArray(received)) throw new StoreSystemError("Data stok tidak sesuai kontrak");
+    recordCount = received.length;
+    const merged = new Map<string, { productId: number; batchNo: string; quantity: number; expiryDate: string }>();
+    for (const batch of received) {
+      if (!isStockBatch(batch)) throw new StoreSystemError("Data stok tidak sesuai kontrak");
+      const productId = productIds.get(batch.productCode);
+      if (productId === undefined) throw new StoreSystemError(`Kode produk tidak dikenal: ${batch.productCode}`);
+      const key = `${productId}|${batch.batchNo}`;
+      const existing = merged.get(key);
+      if (existing) existing.quantity += batch.quantity;
+      else merged.set(key, { productId, batchNo: batch.batchNo, quantity: batch.quantity, expiryDate: batch.expiryDate });
+    }
+    batches = [...merged.values()];
+  } catch (error) {
+    const message = await recordFailure(ctx, store, "stock", referenceTime, error, recordCount);
+    return { ...base, outcome: "failed", recordCount, error: message, becameConnected: false };
+  }
+
+  const totals = new Map<number, number>();
+  for (const b of batches) totals.set(b.productId, (totals.get(b.productId) ?? 0) + b.quantity);
+  // A Not Connected Store never sends Alerts; this Pull may be what connects it.
+  const sendsAlerts = store.status === "connected";
+
+  const { becameConnected, opened } = await ctx.db.transaction(async (tx) => {
+    const [pull] = await tx
+      .insert(pulls)
+      .values({ storeId: store.id, kind: "stock", referenceTime, outcome: "success", recordCount })
+      .returning({ id: pulls.id });
+    const connected = await tx
+      .update(stores)
+      .set({ status: "connected", connectedAt: referenceTime })
+      .where(and(eq(stores.id, store.id), eq(stores.status, "not_connected")))
+      .returning({ id: stores.id });
+
+    await tx.delete(stockBatches).where(eq(stockBatches.storeId, store.id));
+    const kept = batches.filter((b) => b.quantity > 0);
+    for (let i = 0; i < kept.length; i += INSERT_BATCH) {
+      await tx.insert(stockBatches).values(kept.slice(i, i + INSERT_BATCH).map((b) => ({ storeId: store.id, ...b })));
+    }
+
+    const carried = new Set(
+      (
+        await tx
+          .select({ productId: carriedProducts.productId })
+          .from(carriedProducts)
+          .where(eq(carriedProducts.storeId, store.id))
+      ).map((r) => r.productId),
+    );
+    // Every product reported, plus every Carried Product left out (it has no stock).
+    const observed = [...new Set([...totals.keys(), ...carried])];
+    for (let i = 0; i < observed.length; i += INSERT_BATCH) {
+      await tx.insert(stockObservations).values(
+        observed.slice(i, i + INSERT_BATCH).map((productId) => ({
+          pullId: pull.id,
+          storeId: store.id,
+          productId,
+          observedAt: referenceTime,
+          quantity: totals.get(productId) ?? 0,
+        })),
+      );
+    }
+    const nowCarried = [...totals.entries()].filter(([id, qty]) => qty > 0 && !carried.has(id)).map(([id]) => id);
+    if (nowCarried.length > 0) {
+      await tx
+        .insert(carriedProducts)
+        .values(nowCarried.map((productId) => ({ storeId: store.id, productId, firstCarriedAt: referenceTime })))
+        .onConflictDoNothing();
+    }
+
+    const open = new Set(
+      (
+        await tx
+          .select({ productId: stockouts.productId })
+          .from(stockouts)
+          .where(and(eq(stockouts.storeId, store.id), isNull(stockouts.endedAt)))
+      ).map((r) => r.productId),
+    );
+    const restocked = [...open].filter((id) => (totals.get(id) ?? 0) > 0);
+    if (restocked.length > 0) {
+      await tx
+        .update(stockouts)
+        .set({ endedAt: referenceTime })
+        .where(and(eq(stockouts.storeId, store.id), isNull(stockouts.endedAt), inArray(stockouts.productId, restocked)));
+    }
+    // A product never carried here is not Out of Stock.
+    const emptied = [...carried].filter((id) => (totals.get(id) ?? 0) === 0 && !open.has(id));
+    const opened: OpenedStockout[] = [];
+    for (const productId of emptied) {
+      const [stockout] = await tx
+        .insert(stockouts)
+        .values({ storeId: store.id, productId, startedAt: referenceTime })
+        .returning({ id: stockouts.id });
+      const alertId = sendsAlerts
+        ? await recordAlert(tx, {
+            kind: "stockout",
+            occurrence: `stockout:${stockout.id}`,
+            storeId: store.id,
+            productId,
+            stockoutId: stockout.id,
+            raisedAt: referenceTime,
+          })
+        : null;
+      opened.push({ stockoutId: stockout.id, alertId, productId });
+    }
+    return { becameConnected: connected.length > 0, opened };
+  });
+
+  for (const stockout of opened) {
+    if (stockout.alertId !== null) await sendStockoutAlert(ctx, stockout.alertId, store.id, stockout.productId, referenceTime);
+  }
+  return { ...base, outcome: "success", recordCount, error: null, becameConnected, stockoutsOpened: opened.length };
+}
+
+/**
+ * Pulls current stock per Batch from one Store or every active Store at a
+ * Reference Time. Each Pull records the total per product, which decides
+ * Carried Products and opens or closes Stockouts; each new Stockout raises
+ * one Alert to the Regional Managers of the Store's Region.
+ */
+export async function pullStock(
+  ctx: MonitoringContext,
+  target: PullTarget,
+  referenceTime: ReferenceTime,
+  options: PullOptions = {},
+): Promise<StorePullResult[]> {
+  const productIds = await productIdsByCode(ctx);
+  return eachStore(ctx, target, options, (store) => pullStockOfStore(ctx, store, referenceTime, productIds));
 }
 
 export type SalesAccuracy = {
