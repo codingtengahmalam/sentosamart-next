@@ -24,16 +24,18 @@ const OUTCOME = {
   skipped: { tone: "neutral", label: "Dilewati" },
 } as const
 
-type Kind = "sales" | "stock"
+type Kind = "sales" | "stock" | "members"
 
-const KIND_LABEL: Record<Kind, string> = { sales: "penjualan", stock: "stok" }
+const KIND_LABEL: Record<Kind, string> = { sales: "penjualan", stock: "stok", members: "member" }
 
 function note(kind: Kind, result: StorePullResult) {
   if (result.error) return <span className={result.outcome === "failed" ? "text-negative" : undefined}>{result.error}</span>
   const parts =
     kind === "sales"
       ? [result.firstPull ? "Riwayat 90 hari" : "Data baru sejak tarikan terakhir"]
-      : [result.stockoutsOpened ? `${result.stockoutsOpened} stockout baru` : "Tidak ada stockout baru"]
+      : kind === "stock"
+        ? [result.stockoutsOpened ? `${result.stockoutsOpened} stockout baru` : "Tidak ada stockout baru"]
+        : [result.firstPull ? "Semua member" : "Member baru atau berubah sejak tarikan terakhir"]
   if (result.becameConnected) parts.push("toko kini terhubung, wilayah terkunci")
   return parts.join(" · ")
 }
@@ -132,6 +134,9 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
           </Button>
           <Button type="button" onClick={() => pull("stock")} disabled={running !== null || !referenceTime}>
             {running && kind === "stock" ? "Menarik…" : "Tarik stok"}
+          </Button>
+          <Button type="button" onClick={() => pull("members")} disabled={running !== null || !referenceTime}>
+            {running && kind === "members" ? "Menarik…" : "Tarik member"}
           </Button>
         </div>
       </div>

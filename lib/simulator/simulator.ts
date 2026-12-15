@@ -2,6 +2,7 @@ import type { StoreSystem, StoreSystemConnector } from "@/lib/store-system/contr
 import { StoreSystemError } from "@/lib/store-system/contract";
 
 import { dailyTotals, salesBetween, type GeneratorOptions } from "./generator";
+import { membersBetween } from "./members";
 import { stockAt } from "./stock";
 
 export { DEFAULT_SIMULATOR_ACCESS_TOKEN } from "./constants";
@@ -80,6 +81,10 @@ export function createSimulator(options: SimulatorOptions): Simulator {
             scenarios.outOfStock().filter((s) => s.storeCode === storeCode).map((s) => s.productCode),
           );
           return stockAt(storeCode, asOf, { ...generator, outOfStock });
+        },
+        async members(window) {
+          authorize();
+          return membersBetween(storeCode, window);
         },
       };
     },

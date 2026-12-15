@@ -83,6 +83,7 @@ async function ControlContent() {
             },
             { key: "sales", header: "Penjualan berhasil", cell: (s) => when(s.lastSuccess.sales) },
             { key: "stock", header: "Stok berhasil", cell: (s) => when(s.lastSuccess.stock) },
+            { key: "members", header: "Member berhasil", cell: (s) => when(s.lastSuccess.members) },
             {
               key: "failure",
               header: "Tarikan terakhir gagal",

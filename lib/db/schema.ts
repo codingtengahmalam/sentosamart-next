@@ -292,3 +292,24 @@ export const alertRecipients = pgTable(
   },
   (t) => [primaryKey({ columns: [t.alertId, t.email] })],
 );
+
+/**
+ * Members, as their Home Store's Store System last sent them. A card number
+ * identifies one Member at every Store. Last Activity is not stored: it is
+ * derived from Member Sales at any Store and the join date.
+ */
+export const members = pgTable(
+  "members",
+  {
+    cardNo: text().primaryKey(),
+    name: text().notNull(),
+    phone: text().notNull(),
+    joinDate: date().notNull(),
+    homeStoreId: integer()
+      .notNull()
+      .references(() => stores.id),
+    /** Reference Time of the Pull that last wrote this Member. */
+    pulledAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index("members_home_store_idx").on(t.homeStoreId)],
+);

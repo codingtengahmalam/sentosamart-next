@@ -72,6 +72,18 @@ caller of a function in this folder. Business rules live here, not in `app/`.
 - `stock.ts` — stock reads: the Stok KPIs, products Out of Stock, Expiring
   Soon Batches, Stockouts per month (in the month each starts), stock levels
   per Store, and the sidebar count.
+- `pulls.ts` also holds `pullMembers`: every Member the first time, then
+  those added or changed since the Store's last successful Member Pull, kept
+  by card number (`members`). A Member whose Home Store code is unknown fails
+  the Pull and nothing is saved.
+- `members.ts` — Member reads, by Home Store. Last Activity is derived at read
+  time: the later of the last Member Sale (`type = 'sale'`, returns do not
+  count) at any Store and the join date. Windows count WIB Business Days back
+  from today: New = joined at most 30 days ago, counted apart; of the rest,
+  Active = Last Activity at most 60 days ago, Inactive = more than 60. Member
+  Share = Member Sales ÷ Net Sales per Store, Region and (all-Store roles
+  only) nationally. The Inactive Member list searches name (any case) or
+  phone digits.
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
   user per role. Tests reuse it as a fixture.
 
@@ -91,6 +103,9 @@ never query tables directly to assert. They run against real PostgreSQL:
   day, wired into `ctx.storeSystems`),
   and `outbox`: every email the service layer sends lands there (cleared before
   each test; `outbox.failNext(n)` makes sends fail). Never Resend.
+- `test/scripted-store-system.ts`: `scriptedStoreSystems({ code: { members, lines } })`
+  answers the contract from data a test writes down (pass it as
+  `{ ...ctx, storeSystems }`), for rules that need exact Members and sales.
 - `test/fixtures.ts`: `givenDemoLocations(ctx)`, `givenUser(ctx, { role, region, store })`
   and `ALL_STORES_READER` for reads that are not about scope.
 - Test files run one at a time (`fileParallelism: false`) because they share one
