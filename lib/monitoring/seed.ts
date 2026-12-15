@@ -49,8 +49,10 @@ export function simulatedStoreSystemUrl(appUrl: string, code: string): string {
  */
 export async function seedDemoData(
   { db, appUrl }: MonitoringContext,
-  options: { simulatorAccessToken?: string } = {},
+  /** `simulatorBaseUrl`: where the app reaches its own simulator; defaults to the app URL. */
+  options: { simulatorAccessToken?: string; simulatorBaseUrl?: string } = {},
 ) {
+  const simulatorBaseUrl = options.simulatorBaseUrl ?? appUrl;
   const accessToken = options.simulatorAccessToken ?? DEFAULT_SIMULATOR_ACCESS_TOKEN;
   await db.transaction(async (tx) => {
     for (const location of DEMO_LOCATIONS) {
@@ -68,7 +70,7 @@ export async function seedDemoData(
           location.stores.map((s) => ({
             ...s,
             regionId: region.id,
-            storeSystemUrl: simulatedStoreSystemUrl(appUrl, s.code),
+            storeSystemUrl: simulatedStoreSystemUrl(simulatorBaseUrl, s.code),
             accessToken,
           })),
         )

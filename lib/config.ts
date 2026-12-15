@@ -16,6 +16,8 @@ export type AppConfig = {
   chromiumExecutablePath: string | undefined;
   /** Better Auth secret, at least 32 characters. */
   authSecret: string;
+  /** Signs the short-lived PDF print tokens: REPORT_SIGNING_KEY, or the auth secret without one. */
+  reportSigningKey: string;
   /** Resend API key. Without it, outside production, emails are printed to the server log. */
   resendApiKey: string | undefined;
   /** Sender, on a Resend-verified domain: "Monitoring Sentosa Mart <monitoring@example.com>". */
@@ -34,11 +36,13 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const appUrl = env.BETTER_AUTH_URL ?? "http://localhost:3000";
+  const authSecret = required(env, "BETTER_AUTH_SECRET");
   return {
     appUrl,
     internalUrl: env.INTERNAL_BASE_URL || appUrl,
     chromiumExecutablePath: env.CHROMIUM_EXECUTABLE_PATH || undefined,
-    authSecret: required(env, "BETTER_AUTH_SECRET"),
+    authSecret,
+    reportSigningKey: env.REPORT_SIGNING_KEY || authSecret,
     resendApiKey: env.RESEND_API_KEY || undefined,
     emailFrom: env.EMAIL_FROM ?? "Monitoring Sentosa Mart <onboarding@resend.dev>",
     simulatorEnabled: env.SIMULATOR_ENABLED === "true",

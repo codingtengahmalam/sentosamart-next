@@ -15,7 +15,7 @@ const PRINT_PAGE = "/internal/report-print";
 export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === PRINT_PAGE) {
     const token = request.nextUrl.searchParams.get("token");
-    const valid = token !== null && verifyPrintToken(token, readConfig().authSecret, new Date()) !== null;
+    const valid = token !== null && verifyPrintToken(token, readConfig().reportSigningKey, new Date()) !== null;
     return valid ? NextResponse.next() : new NextResponse("Not found", { status: 404 });
   }
   if (!getSessionCookie(request)) {

@@ -28,7 +28,7 @@ export default function ReportPrintPage({ searchParams }: PageProps<"/internal/r
 async function Report({ searchParams }: { searchParams: PageProps<"/internal/report-print">["searchParams"] }) {
   await connection()
   const { token } = await searchParams
-  const request = typeof token === "string" ? verifyPrintToken(token, readConfig().authSecret, new Date()) : null
+  const request = typeof token === "string" ? verifyPrintToken(token, readConfig().reportSigningKey, new Date()) : null
   if (!request) notFound()
   const ctx = appContext()
   const resolved = await resolveAuthorisedScope(ctx, request.scope).catch((error: unknown) => {

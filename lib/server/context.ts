@@ -3,7 +3,7 @@ import "server-only";
 import { nextCookies } from "better-auth/next-js";
 
 import { readConfig } from "@/lib/config";
-import { db } from "@/lib/db";
+import { appDb } from "@/lib/db";
 import { createConsoleSender } from "@/lib/email/console";
 import { createResendSender } from "@/lib/email/resend";
 import type { EmailSender } from "@/lib/email/types";
@@ -41,14 +41,14 @@ export function appContext(): MonitoringContext {
   if (!globalForContext.monitoringContext) {
     const config = readConfig();
     globalForContext.monitoringContext = createMonitoringContext({
-      db,
+      db: appDb(),
       email: emailSender(),
       appUrl: config.appUrl,
       authSecret: config.authSecret,
       authPlugins: [nextCookies()],
       reportPdf: chromiumReportRenderer({
         internalUrl: config.internalUrl,
-        authSecret: config.authSecret,
+        signingKey: config.reportSigningKey,
         executablePath: config.chromiumExecutablePath,
       }),
     });

@@ -42,3 +42,6 @@ next-env.d.ts
 
 # agent worktrees
 .claude/worktrees/
+
+# production settings (compose.production.yaml)
+deploy.env

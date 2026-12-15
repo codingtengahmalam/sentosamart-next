@@ -1,0 +1,14 @@
+# Build context for the production image: sources only.
+.git
+.next
+node_modules
+coverage
+test-results
+*.tsbuildinfo
+.env*
+deploy.env
+compose*.yaml
+Dockerfile
+.dockerignore
+.claude
+docs
