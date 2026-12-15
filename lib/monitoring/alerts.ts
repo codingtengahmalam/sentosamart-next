@@ -17,6 +17,7 @@ export type NewAlert = {
   storeId: number;
   productId?: number;
   stockoutId?: number;
+  latePeriodId?: number;
   raisedAt: Date;
   details?: Record<string, unknown>;
 };
@@ -32,6 +33,16 @@ export async function recordAlert(db: Db, alert: NewAlert): Promise<number | nul
 }
 
 export type AlertRecipient = { id: string; name: string; email: string };
+
+/** Every BI Lead who is not disabled. */
+export async function biLeads({ db }: MonitoringContext): Promise<AlertRecipient[]> {
+  return db
+    .select({ id: user.id, name: user.name, email: user.email })
+    .from(user)
+    .innerJoin(userAccess, eq(userAccess.userId, user.id))
+    .where(and(eq(userAccess.role, "bi_lead"), sql`coalesce(${user.banned}, false) = false`))
+    .orderBy(asc(user.name));
+}
 
 /** Every Regional Manager of a Region who is not disabled (several, one or none). */
 export async function regionalManagersOf({ db }: MonitoringContext, regionId: number): Promise<AlertRecipient[]> {

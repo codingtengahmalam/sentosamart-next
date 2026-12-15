@@ -2,8 +2,9 @@ import type { Metadata } from "next"
 import { connection } from "next/server"
 import { Suspense } from "react"
 
+import { ActionPanel } from "@/components/dashboard/action-panel"
+import { AttentionStoresPanel, FreshnessPanel, IncompletePill } from "@/components/dashboard/data-panels"
 import { MemberSummaryPanel } from "@/components/members/member-panels"
-import { StockActionPanel } from "@/components/stock/stock-callouts"
 import { ExpiringTable, OutOfStockTable } from "@/components/stock/stock-tables"
 import {
   CategoryPanel,
@@ -24,6 +25,7 @@ import { StatusPill } from "@/components/widgets/status-pill"
 import { timeOfBusinessDay } from "@/lib/business-day"
 import { formatDateLong, formatNumber, formatPercent, formatRupiahShort, weekdayName } from "@/lib/format"
 import type { ActingUser } from "@/lib/monitoring/context"
+import { dataFreshness, lateStores } from "@/lib/monitoring/late"
 import { memberShare, membersByHomeStore } from "@/lib/monitoring/members"
 import {
   salesByCategory,
@@ -73,23 +75,37 @@ async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter:
       </>
     )
   }
-  const [summary, hours, products, stock, outOfStock, expiring] = await Promise.all([
+  const [summary, hours, products, stock, outOfStock, expiring, late] = await Promise.all([
     salesSummary(ctx, user, filter),
     salesByHour(ctx, user, filter),
     salesByProduct(ctx, user, filter, { limit: 5 }),
     stockOverview(ctx, user, { now: filter.now }),
     listOutOfStock(ctx, user, { now: filter.now }),
     listExpiringSoon(ctx, user, { now: filter.now }),
+    lateStores(ctx, user, {}),
   ])
   const { figures, comparison } = summary
   return (
     <>
       {header}
-      <StockActionPanel overview={stock} storeManager />
+      <ActionPanel
+        overview={stock}
+        storeManager
+        data={{ connected: 1, late: late.size, latestSalesPull: null }}
+      />
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <KpiCard
           label="Penjualan hari ini"
-          value={formatRupiahShort(figures.netSales)}
+          value={
+            late.size > 0 ? (
+              <span className="flex flex-wrap items-baseline gap-2">
+                {formatRupiahShort(figures.netSales)}
+                <IncompletePill />
+              </span>
+            ) : (
+              formatRupiahShort(figures.netSales)
+            )
+          }
           caption={<Delta change={comparison?.netSales} context={comparison ? `dari ${comparison.label}` : undefined} />}
           rows={[
             { label: "Transaksi", value: formatNumber(figures.transactions) },
@@ -133,7 +149,7 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
   const filter: SalesFilter = { period, now }
   const ctx = appContext()
   const regional = user.scope.kind === "region"
-  const [summary, hours, categories, regions, stores, products, stock, outOfStock, members] = await Promise.all([
+  const [summary, hours, categories, regions, stores, products, stock, allOut, members, late, freshness] = await Promise.all([
     salesSummary(ctx, user, filter),
     salesByHour(ctx, user, filter),
     salesByCategory(ctx, user, filter),
@@ -141,9 +157,15 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
     salesByStore(ctx, user, filter),
     salesByProduct(ctx, user, filter, { limit: 5 }),
     stockOverview(ctx, user, { now }),
-    listOutOfStock(ctx, user, { now }, { limit: 5 }),
+    listOutOfStock(ctx, user, { now }),
     membersByHomeStore(ctx, user, { now }),
+    lateStores(ctx, user, {}),
+    dataFreshness(ctx, user, { now }),
   ])
+  const outOfStock = allOut.slice(0, 5)
+  const outByStore = new Map<number, number>()
+  for (const row of allOut) outByStore.set(row.storeId, (outByStore.get(row.storeId) ?? 0) + 1)
+  const allStores = user.scope.kind === "all"
   const share = await memberShare(ctx, user, { range: summary.period })
   const isToday = period.choice === "hari-ini"
   const periodTitle = TITLE[period.choice as keyof typeof TITLE]
@@ -164,12 +186,21 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
           />
         }
       />
-      <StockActionPanel overview={stock} storeManager={false} />
+      <ActionPanel
+        overview={stock}
+        storeManager={false}
+        data={{
+          connected: freshness.connected,
+          late: late.size,
+          latestSalesPull: freshness.kinds[0].latest,
+          statusHref: allStores ? "/status-data" : undefined,
+        }}
+      />
       {summary.connectedStoreCount === 0 ? (
         <NoSalesYet />
       ) : (
         <>
-          <SalesKpiRow summary={summary} />
+          <SalesKpiRow summary={summary} incomplete={late.size > 0} />
           <div className="flex flex-wrap items-stretch gap-3">
             <HourlyPanel
               className="flex-[2_1_560px]"
@@ -207,16 +238,33 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
             </div>
           </div>
           <div className="flex flex-wrap items-start gap-3">
+            <AttentionStoresPanel
+              className="flex-[3_1_560px]"
+              stores={stores}
+              outOfStock={outByStore}
+              late={late}
+              now={now}
+              periodTitle={periodTitle}
+              comparisonHeader={comparisonHeader}
+            />
             <TopStoresPanel
-              className="flex-[3_1_480px]"
+              className="flex-[2_1_380px]"
               title={`Toko terlaris ${periodTitle}`}
               comparisonHeader={comparisonHeader}
               stores={stores.filter((s) => s.status === "connected").slice(0, 5)}
             />
+          </div>
+          <div className="flex flex-wrap items-start gap-3">
             <TopProductsPanel
-              className="flex-[2_1_340px]"
+              className="flex-[1_1_340px]"
               title={`Produk terlaris ${periodTitle}`}
               products={products}
+            />
+            <FreshnessPanel
+              className="flex-[1_1_340px]"
+              freshness={freshness}
+              now={now}
+              detailHref={allStores ? "/status-data" : undefined}
             />
           </div>
         </>

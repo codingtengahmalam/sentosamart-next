@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 
 import { BarList } from "@/components/widgets/bar-list"
+import { IncompletePill } from "@/components/dashboard/data-panels"
 import { ChartLegend } from "@/components/widgets/chart-legend"
 import { CellTitle, DataTable } from "@/components/widgets/data-table"
 import { DeltaText } from "@/components/widgets/delta-text"
@@ -28,7 +29,7 @@ export function Delta({ change, context, unit }: { change: number | null | undef
 }
 
 /** The KPI row of Ringkasan: Net Sales, transactions, average per transaction and Member Share, with 7-day sparks. */
-export function SalesKpiRow({ summary }: { summary: SalesScopeSummary }) {
+export function SalesKpiRow({ summary, incomplete = false }: { summary: SalesScopeSummary; incomplete?: boolean }) {
   const { figures, comparison, daily } = summary
   const spark = (value: (d: (typeof daily)[number]) => number, format: (v: number) => string) => (
     <SparkBars
@@ -42,7 +43,16 @@ export function SalesKpiRow({ summary }: { summary: SalesScopeSummary }) {
       <KpiCard
         size="md"
         label="Penjualan"
-        value={formatRupiahShort(figures.netSales)}
+        value={
+          incomplete ? (
+            <span className="flex flex-wrap items-baseline gap-2">
+              {formatRupiahShort(figures.netSales)}
+              <IncompletePill />
+            </span>
+          ) : (
+            formatRupiahShort(figures.netSales)
+          )
+        }
         caption={<Delta change={comparison?.netSales} context={context} />}
         spark={spark((d) => d.figures.netSales, (v) => formatRupiahShort(v))}
       />

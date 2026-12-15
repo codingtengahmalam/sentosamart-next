@@ -10,6 +10,7 @@ import { LoadingState } from "@/components/widgets/states"
 import { businessDayOf } from "@/lib/business-day"
 import { readConfig } from "@/lib/config"
 import { formatDateShort, formatTimeWib } from "@/lib/format"
+import { countLateStores } from "@/lib/monitoring/late"
 import type { ActingUser } from "@/lib/monitoring/context"
 import { lastSalesPullAt } from "@/lib/monitoring/pulls"
 import { countOutOfStock } from "@/lib/monitoring/stock"
@@ -42,9 +43,10 @@ async function SignedInShell({ children }: { children: ReactNode }) {
   const user = await requireUser()
   const config = readConfig()
   const viewer = user.role !== "admin"
-  const [freshness, outOfStock] = await Promise.all([
+  const [freshness, outOfStock, late] = await Promise.all([
     salesFreshness(user),
     viewer ? countOutOfStock(appContext(), user) : Promise.resolve(0),
+    user.scope.kind === "all" && viewer ? countLateStores(appContext(), user) : Promise.resolve(0),
   ])
   return (
     <AppShell
@@ -52,7 +54,7 @@ async function SignedInShell({ children }: { children: ReactNode }) {
       userName={user.name}
       simulatorEnabled={config.simulatorEnabled}
       freshness={freshness}
-      badges={{ stok: outOfStock }}
+      badges={{ stok: outOfStock, statusData: late }}
       userAction={<LogoutButton />}
     >
       {children}

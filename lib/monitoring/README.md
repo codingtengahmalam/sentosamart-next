@@ -84,6 +84,17 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   Share = Member Sales ÷ Net Sales per Store, Region and (all-Store roles
   only) nationally. The Inactive Member list searches name (any case) or
   phone digits.
+- `late.ts` — the Late Store check (`checkLateStores`, an action with a
+  Reference Time): a connected Store whose oldest last successful Pull across
+  sales, stock and Members (a kind never pulled counts as missing) is more
+  than 2 hours old opens a Late Period (`late_periods`, one open per Store)
+  and one Alert to every BI Lead ("Data telat"). Every successful Pull calls
+  `closeLatePeriodIfCaughtUp`, which closes it once all three kinds are within
+  2 hours again; no email. Reads: `lateStores` (markers), `listDataStatus`
+  (Status data toko), `dataFreshness` (Kesegaran data), `lateDays` (the
+  weekday baseline leaves out days with a Late Period).
+- `pulls.ts` also holds `pullEverything` ("Tarik semua"): sales, stock, then
+  Members.
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
   user per role. Tests reuse it as a fixture.
 

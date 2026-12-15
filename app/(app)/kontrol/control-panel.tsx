@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useActionState, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,6 +14,8 @@ import { StatusPill } from "@/components/widgets/status-pill"
 import { formatNumber } from "@/lib/format"
 import type { PullProgress, StorePullResult } from "@/lib/monitoring/pulls"
 
+import { checkLateStoresAction, type LateCheckState } from "./actions"
+
 type StoreOption = { id: number; code: string; name: string }
 
 type Running = { storeCode: string; storeName: string; index: number; total: number; daysDone?: number; daysTotal?: number }
@@ -25,8 +27,10 @@ const OUTCOME = {
 } as const
 
 type Kind = "sales" | "stock" | "members"
+type Run = Kind | "all"
+type Row = { kind: Kind; result: StorePullResult }
 
-const KIND_LABEL: Record<Kind, string> = { sales: "penjualan", stock: "stok", members: "member" }
+const KIND_LABEL: Record<Run, string> = { sales: "penjualan", stock: "stok", members: "member", all: "semua data" }
 
 function note(kind: Kind, result: StorePullResult) {
   if (result.error) return <span className={result.outcome === "failed" ? "text-negative" : undefined}>{result.error}</span>
@@ -40,6 +44,22 @@ function note(kind: Kind, result: StorePullResult) {
   return parts.join(" · ")
 }
 
+function LateCheckBanner({ results }: { results: NonNullable<LateCheckState["results"]> }) {
+  const late = results.filter((r) => r.late)
+  const opened = results.filter((r) => r.opened)
+  if (late.length === 0) {
+    return <InlineBanner tone="positive" title={`Tidak ada toko telat (${results.length} toko terhubung diperiksa)`} />
+  }
+  return (
+    <InlineBanner tone="warning" title={`${late.length} toko telat lebih dari 2 jam`}>
+      {late.map((r) => r.storeName).join(", ")}.{" "}
+      {opened.length > 0
+        ? `Periode telat baru untuk ${opened.map((r) => r.storeName).join(", ")}; alert dikirim ke BI lead.`
+        : "Periode telatnya sudah terbuka; tidak ada alert baru."}
+    </InlineBanner>
+  )
+}
+
 /** "2026-12-15T10:00" for the current minute, in WIB, from the browser's clock. */
 function nowInWib(): string {
   return new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 16)
@@ -50,12 +70,15 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
   const [referenceTime, setReferenceTime] = useState(defaultReferenceTime)
   const [target, setTarget] = useState("all")
   const [running, setRunning] = useState<Running | null>(null)
-  const [results, setResults] = useState<StorePullResult[]>([])
+  const [results, setResults] = useState<Row[]>([])
+  const [run, setRun] = useState<Run>("sales")
   const [kind, setKind] = useState<Kind>("sales")
+  const kindRef = useRef<Kind>("sales")
   const [error, setError] = useState<string | null>(null)
+  const [lateCheck, checkLate, checking] = useActionState<LateCheckState, FormData>(checkLateStoresAction, {})
 
-  async function pull(next: Kind) {
-    setKind(next)
+  async function pull(next: Run) {
+    setRun(next)
     setResults([])
     setError(null)
     setRunning({ storeCode: "", storeName: "", index: 0, total: 0 })
@@ -78,11 +101,18 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
         const lines = buffer.split("\n")
         buffer = lines.pop() ?? ""
         for (const line of lines.filter(Boolean)) {
-          const event = JSON.parse(line) as PullProgress | { phase: "error"; error: string }
-          if (event.phase === "start") setRunning({ ...event })
+          const event = JSON.parse(line) as PullProgress | { phase: "kind"; kind: Kind } | { phase: "error"; error: string }
+          if (event.phase === "kind") {
+            kindRef.current = event.kind
+            setKind(event.kind)
+          }
+          else if (event.phase === "start") setRunning({ ...event })
           else if (event.phase === "history")
             setRunning((r) => (r ? { ...r, daysDone: event.daysDone, daysTotal: event.daysTotal } : r))
-          else if (event.phase === "done") setResults((rs) => [...rs, event.result])
+          else if (event.phase === "done") {
+            const row = { kind: kindRef.current, result: event.result }
+            setResults((rs) => [...rs, row])
+          }
           else setError(event.error)
         }
       }
@@ -94,7 +124,8 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
     }
   }
 
-  const failed = results.filter((r) => r.outcome === "failed").length
+  const failed = results.filter((r) => r.result.outcome === "failed").length
+  const busy = running !== null || checking
 
   return (
     <Panel
@@ -129,15 +160,24 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
           ]}
         />
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={() => pull("sales")} disabled={running !== null || !referenceTime}>
-            {running && kind === "sales" ? "Menarik…" : "Tarik penjualan"}
+          <Button type="button" onClick={() => pull("all")} disabled={busy || !referenceTime}>
+            {running && run === "all" ? "Menarik…" : "Tarik semua"}
           </Button>
-          <Button type="button" onClick={() => pull("stock")} disabled={running !== null || !referenceTime}>
-            {running && kind === "stock" ? "Menarik…" : "Tarik stok"}
+          <Button type="button" variant="outline" onClick={() => pull("sales")} disabled={busy || !referenceTime}>
+            {running && run === "sales" ? "Menarik…" : "Tarik penjualan"}
           </Button>
-          <Button type="button" onClick={() => pull("members")} disabled={running !== null || !referenceTime}>
-            {running && kind === "members" ? "Menarik…" : "Tarik member"}
+          <Button type="button" variant="outline" onClick={() => pull("stock")} disabled={busy || !referenceTime}>
+            {running && run === "stock" ? "Menarik…" : "Tarik stok"}
           </Button>
+          <Button type="button" variant="outline" onClick={() => pull("members")} disabled={busy || !referenceTime}>
+            {running && run === "members" ? "Menarik…" : "Tarik member"}
+          </Button>
+          <form action={checkLate}>
+            <input type="hidden" name="referenceTime" value={referenceTime} />
+            <Button type="submit" variant="outline" disabled={busy || !referenceTime}>
+              {checking ? "Memeriksa…" : "Cek toko telat"}
+            </Button>
+          </form>
         </div>
       </div>
 
@@ -170,26 +210,37 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
           tone={failed ? "warning" : "positive"}
           title={
             failed
-              ? `${failed} dari ${results.length} toko gagal ditarik (${KIND_LABEL[kind]})`
-              : `${results.length} toko berhasil ditarik (${KIND_LABEL[kind]})`
+              ? `${failed} dari ${results.length} tarikan gagal (${KIND_LABEL[run]})`
+              : `${results.length} tarikan berhasil (${KIND_LABEL[run]})`
           }
         />
       )}
 
+      {lateCheck.error && <InlineBanner tone="negative" title="Cek toko telat gagal">{lateCheck.error}</InlineBanner>}
+      {lateCheck.results && !checking && <LateCheckBanner results={lateCheck.results} />}
+
       {results.length > 0 && (
-        <DataTable<StorePullResult>
+        <DataTable<Row>
           rows={results}
-          rowKey={(r) => String(r.storeId)}
+          rowKey={(r) => `${r.kind}|${r.result.storeId}`}
           minWidth={640}
           columns={[
-            { key: "store", header: "Toko", rowHeader: true, cell: (r) => <CellTitle title={r.storeName} meta={r.storeCode} /> },
+            {
+              key: "store",
+              header: "Toko",
+              rowHeader: true,
+              cell: (r) => <CellTitle title={r.result.storeName} meta={r.result.storeCode} />,
+            },
+            ...(run === "all"
+              ? [{ key: "kind", header: "Data", cell: (r: Row) => KIND_LABEL[r.kind] }]
+              : []),
             {
               key: "outcome",
               header: "Hasil",
-              cell: (r) => <StatusPill tone={OUTCOME[r.outcome].tone}>{OUTCOME[r.outcome].label}</StatusPill>,
+              cell: (r) => <StatusPill tone={OUTCOME[r.result.outcome].tone}>{OUTCOME[r.result.outcome].label}</StatusPill>,
             },
-            { key: "lines", header: "Baris", align: "right", cell: (r) => formatNumber(r.recordCount) },
-            { key: "note", header: "Keterangan", cell: (r) => note(kind, r) },
+            { key: "lines", header: "Baris", align: "right", cell: (r) => formatNumber(r.result.recordCount) },
+            { key: "note", header: "Keterangan", cell: (r) => note(r.kind, r.result) },
           ]}
         />
       )}

@@ -1,8 +1,10 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { connection } from "next/server"
 import { Suspense, type ReactNode } from "react"
 
+import { IncompletePill } from "@/components/dashboard/data-panels"
 import { PeriodSelect } from "@/components/sales/period-select"
 import { ChartLegend } from "@/components/widgets/chart-legend"
 import { CellLink, CellTitle, DataTable, type Column } from "@/components/widgets/data-table"
@@ -18,6 +20,7 @@ import { businessDayOf } from "@/lib/business-day"
 import { formatDateLong, formatNumber, formatPercent, formatRupiah, formatRupiahShort, formatTimeWib, weekdayName } from "@/lib/format"
 import type { ActingUser } from "@/lib/monitoring/context"
 import { NotFoundError } from "@/lib/monitoring/errors"
+import { lateStores } from "@/lib/monitoring/late"
 import {
   firstSalesDay,
   salesByProduct,
@@ -258,7 +261,7 @@ async function SalesContent({ searchParams }: { searchParams: PageProps<"/penjua
     storeId: level.kind === "products" ? level.store.id : undefined,
   }
   const scopeFilter: SalesFilter = { period, now, regionId: level.kind === "stores" ? level.region.id : undefined }
-  const [summary, firstDay, compared] = await Promise.all([
+  const [summary, firstDay, compared, late] = await Promise.all([
     salesSummary(ctx, user, filter),
     firstSalesDay(ctx, user),
     level.kind === "regions"
@@ -266,7 +269,9 @@ async function SalesContent({ searchParams }: { searchParams: PageProps<"/penjua
       : level.kind === "stores"
         ? salesByStore(ctx, user, scopeFilter)
         : Promise.resolve(null),
+    lateStores(ctx, user, { regionId: filter.regionId, storeId: filter.storeId }),
   ])
+  const incomplete = late.size > 0 && period.choice !== "pilih"
   const { figures, comparison } = summary
   const isToday = period.choice === "hari-ini"
   const weekday = weekdayName(now)
@@ -304,7 +309,16 @@ async function SalesContent({ searchParams }: { searchParams: PageProps<"/penjua
           <KpiGrid min={210}>
             <KpiCard
               label="Total penjualan"
-              value={formatRupiahShort(figures.netSales)}
+              value={
+                incomplete ? (
+                  <span className="flex flex-wrap items-baseline gap-2">
+                    {formatRupiahShort(figures.netSales)}
+                    <IncompletePill />
+                  </span>
+                ) : (
+                  formatRupiahShort(figures.netSales)
+                )
+              }
               caption={comparison?.netSales != null && <DeltaText change={comparison.netSales} context={context} />}
             />
             <KpiCard
@@ -326,10 +340,22 @@ async function SalesContent({ searchParams }: { searchParams: PageProps<"/penjua
               }
             />
             <KpiCard
-              label="Toko terhubung"
-              value={`${formatNumber(summary.connectedStoreCount)} / ${formatNumber(summary.storeCount)}`}
+              label="Toko dengan data lengkap"
+              value={`${formatNumber(summary.connectedStoreCount - late.size)} / ${formatNumber(summary.storeCount)}`}
               caption={
-                summary.storeCount > summary.connectedStoreCount ? (
+                late.size > 0 ? (
+                  <span className="text-warning">
+                    {late.size} toko telat
+                    {user.scope.kind === "all" && (
+                      <>
+                        ,{" "}
+                        <Link href="/status-data" className="font-semibold underline underline-offset-3">
+                          lihat
+                        </Link>
+                      </>
+                    )}
+                  </span>
+                ) : summary.storeCount > summary.connectedStoreCount ? (
                   <span className="text-content-secondary">
                     {summary.storeCount - summary.connectedStoreCount} toko baru belum ada data
                   </span>
