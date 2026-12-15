@@ -7,7 +7,7 @@ import { givenDemoLocations, givenUser } from "@/test/fixtures";
 
 import { countAlertsNeedingAttention, listAlerts, salesDropsToday } from "./alert-history";
 import { checkLateStores } from "./late";
-import { pullEverything, pullSales, pullStock } from "./pulls";
+import { pullEverything, pullStock } from "./pulls";
 import { listStoresForAdmin } from "./stores-admin";
 
 /** Tuesday 15 December 2026 at a WIB time. */

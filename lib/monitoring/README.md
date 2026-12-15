@@ -95,6 +95,21 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   weekday baseline leaves out days with a Late Period).
 - `pulls.ts` also holds `pullEverything` ("Tarik semua"): sales, stock, then
   Members.
+- `sales-drop.ts` — the Sales Drop check, run at the end of each Store's
+  successful sales Pull. From 10:00 WIB, the day's Net Sales up to the
+  Reference Time are compared with the average up to the same time of day on
+  the weekday baseline (`baselineDays`: 4 same weekdays without a Late
+  Period within 8 weeks, none with fewer). The check is skipped while the
+  Store has an open Late Period. At least 20% below records one Alert per
+  Store per Business Day (`sales_drop:<store>:<day>`) and emails the Region's
+  Regional Managers ("Penjualan turun"). Until an Alert is raised, every
+  later sales Pull that day evaluates again.
+- `alert-history.ts` — Alert reads for the user's scope: `listAlerts` (the
+  Alert page and the Ringkasan lists, with recipients and status: Stockout
+  and Late Store Alerts are Aktif while their Stockout or Late Period is open
+  and Pulih after; Sales Drop Alerts have none), `countAlertsNeedingAttention`
+  (the sidebar badge: active Alerts plus today's Sales Drops) and
+  `salesDropsToday` (the blue callout).
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
   user per role. Tests reuse it as a fixture.
 

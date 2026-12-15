@@ -1,6 +1,7 @@
 import { ActionCallout, ActionCalloutGrid } from "@/components/widgets/action-callout"
 import { Panel } from "@/components/widgets/panel"
-import { formatNumber, formatTime } from "@/lib/format"
+import { formatDelta, formatNumber, formatTime } from "@/lib/format"
+import type { SalesDropToday } from "@/lib/monitoring/alert-history"
 import type { StockOverview } from "@/lib/monitoring/stock"
 
 export type DataCompleteness = {
@@ -15,21 +16,26 @@ export type DataCompleteness = {
 
 /**
  * "Perlu tindakan" (boards 01, 13, 14): red for products Out of Stock, amber
- * for Late Stores (or green when every Store's data is complete), amber for
- * Batches Expiring Soon. Hidden when there is nothing to show.
+ * for Late Stores (or green when every Store's data is complete), blue for
+ * today's Sales Drops, amber for Batches Expiring Soon. Hidden when there is
+ * nothing to show.
  */
 export function ActionPanel({
   overview,
   storeManager,
   data,
+  salesDrops = [],
 }: {
   overview: StockOverview
   storeManager: boolean
   data?: DataCompleteness
+  /** Today's Sales Drops, biggest first. */
+  salesDrops?: SalesDropToday[]
 }) {
   const { outOfStock, expiringSoon } = overview
   const showData = data !== undefined && data.connected > 0
-  if (outOfStock.products === 0 && expiringSoon.batches === 0 && !showData) return null
+  const [worst] = salesDrops
+  if (outOfStock.products === 0 && expiringSoon.batches === 0 && !showData && !worst) return null
   return (
     <Panel title="Perlu tindakan">
       <ActionCalloutGrid>
@@ -63,6 +69,21 @@ export function ActionPanel({
               />
             )
           ))}
+        {worst && (
+          <ActionCallout
+            tone="info"
+            value={storeManager ? "Penjualan turun" : `${formatNumber(salesDrops.length)} toko`}
+            description={
+              storeManager
+                ? `${formatDelta(worst.change)} dari rata-rata hari yang sama · sampai jam yang sama`
+                : `Turun 20% atau lebih · ${worst.storeName} ${formatDelta(worst.change)}`
+            }
+            link={{
+              label: "Telusuri penjualan",
+              href: salesDrops.length === 1 && !storeManager ? `/penjualan?toko=${worst.storeId}` : "/penjualan",
+            }}
+          />
+        )}
         {expiringSoon.batches > 0 && (
           <ActionCallout
             tone="warning"

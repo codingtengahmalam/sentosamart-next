@@ -55,6 +55,13 @@ hours after that Store's last successful Pull: it opens a Late Period, emails
 every BI Lead once, and marks the Store on Ringkasan, Penjualan and Status
 data toko. **Merespons lagi** and a full Pull close the Late Period.
 
+Under **Skenario: penjualan turun** a Store makes only part of its usual
+transactions on the chosen day. A sales Pull at 10.00 or later then compares
+the day so far with the same weekday's baseline. At 20% or more below, it
+emails the Region's Regional Managers once that day, shows the blue callout
+on Ringkasan, and lists the Alert on the **Alert** page, which every role
+except the Admin sees for its own scope. **Pulihkan** clears the scenario.
+
 ## Tests
 
 ```bash

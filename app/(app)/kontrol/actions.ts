@@ -9,6 +9,8 @@ import { textField, type FormState } from "@/lib/server/forms"
 import { requireRole } from "@/lib/server/session"
 import { appSimulator } from "@/lib/server/simulator"
 
+import { SALES_DROP_CHOICES } from "./scenarios"
+
 /** The simulator, for an Admin only; null when it is turned off. */
 async function adminSimulator() {
   await requireRole("admin")
@@ -51,6 +53,35 @@ export async function respondAgainAction(form: FormData): Promise<void> {
   const simulator = await adminSimulator()
   if (!simulator) return
   simulator.scenarios.respondAgain(textField(form, "storeCode"))
+  refresh()
+}
+
+/**
+ * Scenario "sales drop" (user story 36): on one Business Day the Store makes
+ * only part of its usual transactions. Sales already pulled stay as they are.
+ */
+export async function dropSalesAction(_previous: FormState, form: FormData): Promise<FormState> {
+  const simulator = await adminSimulator()
+  if (!simulator) return { error: "Simulator tidak aktif." }
+  const storeCode = textField(form, "storeCode")
+  const businessDay = textField(form, "businessDay")
+  const percent = Number(textField(form, "percent"))
+  if (!storeCode) return { error: "Pilih toko.", field: "storeCode" }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(businessDay)) return { error: "Pilih hari.", field: "businessDay" }
+  if (!SALES_DROP_CHOICES.includes(percent as (typeof SALES_DROP_CHOICES)[number])) {
+    return { error: "Pilih besar penurunan.", field: "percent" }
+  }
+  simulator.scenarios.dropSales(storeCode, businessDay, 1 - percent / 100)
+  refresh()
+  return {
+    notice: "Penjualan toko diturunkan. Tarik penjualan pada pukul 10.00 atau sesudahnya untuk melihat alert penjualan turun.",
+  }
+}
+
+export async function clearSalesDropAction(form: FormData): Promise<void> {
+  const simulator = await adminSimulator()
+  if (!simulator) return
+  simulator.scenarios.clearSalesDrop(textField(form, "storeCode"))
   refresh()
 }
 
