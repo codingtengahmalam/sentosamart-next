@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { businessDayOf, type BusinessDay } from "@/lib/business-day";
 
 import type { ActingUser, MonitoringContext } from "./context";
+import { cursorRows } from "./cursor";
 import { liveStoresIn, type LocationFilter, type VisibleStore } from "./scope";
 
 /** A Member who joined within this many days is a New Member (glossary). */
@@ -116,6 +117,46 @@ export type InactiveMember = {
   daysInactive: number;
 };
 
+type InactiveRow = {
+  card_no: string;
+  name: string;
+  phone: string;
+  home_store_id: number;
+  last_purchase: string | null;
+  last_activity: string;
+  days: number;
+};
+
+/** The Inactive Members of the Stores matching the search, most recently active first. */
+function inactiveMembersQuery(live: VisibleStore[], filter: MemberFilter & { search?: string }) {
+  const today = businessDayOf(filter.now);
+  const search = filter.search?.trim() ?? "";
+  const digits = search.replace(/\D/g, "");
+  const matches = search
+    ? sql`and (m.name ilike ${`%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}
+        ${digits.length > 0 ? sql`or regexp_replace(m.phone, '\\D', '', 'g') like ${`%${digits}%`}` : sql``})`
+    : sql``;
+  return sql`
+    with m as (${membersWithActivity(live, filter.now, today)})
+    select m.card_no, m.name, m.phone, m.home_store_id, m.last_purchase::text, m.last_activity::text,
+      (${today}::date - m.last_activity) as days
+    from m
+    where m.last_activity < ${today}::date - ${ACTIVE_MEMBER_DAYS}::int ${matches}
+    order by m.last_activity desc, m.name, m.card_no
+  `;
+}
+
+const toInactiveMember = (names: Map<number, string>) => (r: InactiveRow): InactiveMember => ({
+  cardNo: r.card_no,
+  name: r.name,
+  phone: r.phone,
+  homeStoreId: Number(r.home_store_id),
+  homeStoreName: names.get(Number(r.home_store_id)) ?? "",
+  lastPurchase: r.last_purchase,
+  lastActivity: r.last_activity,
+  daysInactive: Number(r.days),
+});
+
 /**
  * Inactive Members of the Home Stores in scope, most recently active first.
  * `search` matches part of the name (any case) or of the phone number
@@ -129,45 +170,36 @@ export async function listInactiveMembers(
 ): Promise<{ total: number; rows: InactiveMember[] }> {
   const live = await liveStoresIn(ctx, user, filter);
   if (live.length === 0) return { total: 0, rows: [] };
-  const today = businessDayOf(filter.now);
-  const search = filter.search?.trim() ?? "";
-  const digits = search.replace(/\D/g, "");
-  const matches = search
-    ? sql`and (m.name ilike ${`%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}
-        ${digits.length > 0 ? sql`or regexp_replace(m.phone, '\\D', '', 'g') like ${`%${digits}%`}` : sql``})`
-    : sql``;
-  const result = await ctx.db.execute<{
-    card_no: string;
-    name: string;
-    phone: string;
-    home_store_id: number;
-    last_purchase: string | null;
-    last_activity: string;
-    days: number;
-    total: string;
-  }>(sql`
-    with m as (${membersWithActivity(live, filter.now, today)})
-    select m.card_no, m.name, m.phone, m.home_store_id, m.last_purchase::text, m.last_activity::text,
-      (${today}::date - m.last_activity) as days, count(*) over () as total
-    from m
-    where m.last_activity < ${today}::date - ${ACTIVE_MEMBER_DAYS}::int ${matches}
-    order by m.last_activity desc, m.name, m.card_no
-    ${options.limit !== undefined ? sql`limit ${options.limit}` : sql``}
-  `);
+  const query = inactiveMembersQuery(live, filter);
+  const [counted, result] = await Promise.all([
+    ctx.db.execute<{ total: string }>(sql`select count(*) as total from (${query}) q`),
+    ctx.db.execute<InactiveRow>(
+      options.limit !== undefined ? sql`select * from (${query}) q limit ${options.limit}` : query,
+    ),
+  ]);
   const names = new Map(live.map((s) => [s.id, s.name]));
-  return {
-    total: Number(result.rows[0]?.total ?? 0),
-    rows: result.rows.map((r) => ({
-      cardNo: r.card_no,
-      name: r.name,
-      phone: r.phone,
-      homeStoreId: Number(r.home_store_id),
-      homeStoreName: names.get(Number(r.home_store_id)) ?? "",
-      lastPurchase: r.last_purchase,
-      lastActivity: r.last_activity,
-      daysInactive: Number(r.days),
-    })),
-  };
+  return { total: Number(counted.rows[0]?.total ?? 0), rows: result.rows.map(toInactiveMember(names)) };
+}
+
+/**
+ * The same list as `listInactiveMembers`, every row, streamed from a database
+ * cursor (the export of the list).
+ */
+export async function streamInactiveMembers(
+  ctx: MonitoringContext,
+  user: ActingUser,
+  filter: MemberFilter & { search?: string },
+): Promise<{ total: number; batches: AsyncIterable<InactiveMember[]> }> {
+  const live = await liveStoresIn(ctx, user, filter);
+  if (live.length === 0) return { total: 0, batches: (async function* () {})() };
+  const query = inactiveMembersQuery(live, filter);
+  const counted = await ctx.db.execute<{ total: string }>(sql`select count(*) as total from (${query}) q`);
+  const names = new Map(live.map((s) => [s.id, s.name]));
+  const map = toInactiveMember(names);
+  async function* batches() {
+    for await (const rows of cursorRows<InactiveRow>(ctx, query)) yield rows.map(map);
+  }
+  return { total: Number(counted.rows[0]?.total ?? 0), batches: batches() };
 }
 
 export type ShareRow = {
