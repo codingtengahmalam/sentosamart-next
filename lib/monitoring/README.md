@@ -50,7 +50,14 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   accuracy check against a Store's own daily totals. Pulls are actions a
   scheduler could also call, so they take no acting user; the control page
   checks the Admin role before calling them.
-- `sales.ts` — Net Sales reads.
+- `sales.ts` — the sales dashboards: KPI summary, per hour, per category,
+  per Region, per Store, per product, all for one period switch and narrowed
+  to one Region or Store of the scope. Every read runs one windowed
+  aggregation over `sale_lines`. "Today" ends at the latest sales Pull of the
+  day; its baseline is the 4 most recent same weekdays up to the same time
+  (no comparison with fewer than 4). Longer periods compare with the
+  previous period of the same length. Deactivated Stores are left out; Not
+  Connected Stores show with zero sales.
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
   user per role. Tests reuse it as a fixture.
 
