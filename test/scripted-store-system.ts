@@ -1,6 +1,11 @@
-import type { Member, SaleLine, StoreSystemConnector } from "@/lib/store-system/contract";
+import type { Member, SaleLine, StockBatch, StoreSystemConnector } from "@/lib/store-system/contract";
 
-export type ScriptedStore = { members?: Member[]; lines?: SaleLine[] };
+export type ScriptedStore = {
+  members?: Member[];
+  lines?: SaleLine[];
+  /** The Store's stock per Batch at a moment (empty when left out). */
+  stock?: (asOf: Date) => StockBatch[];
+};
 
 /**
  * Store Systems that answer the contract from data a test writes down, for
@@ -18,8 +23,8 @@ export function scriptedStoreSystems(stores: Record<string, ScriptedStore>): Sto
       async dailyNetSales() {
         return [];
       },
-      async stockBatches() {
-        return [];
+      async stockBatches({ asOf }) {
+        return data.stock?.(asOf) ?? [];
       },
       async members() {
         return data.members ?? [];
