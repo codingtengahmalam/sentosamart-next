@@ -32,13 +32,25 @@ export type SimulatorScenarios = {
   /** Clears it: the product is back to its usual stock (a restock). */
   clearOutOfStock(storeCode: string, productCode: string): void;
   outOfStock(): OutOfStockScenario[];
+  /** The Store System stops responding: every request fails until it responds again. */
+  stopResponding(storeCode: string): void;
+  respondAgain(storeCode: string): void;
+  notResponding(): string[];
   /** Clears every scenario. */
   reset(): void;
 };
 
 function createScenarios(): SimulatorScenarios {
   const outOfStock = new Map<string, Set<string>>();
+  const silent = new Set<string>();
   return {
+    stopResponding(storeCode) {
+      silent.add(storeCode);
+    },
+    respondAgain(storeCode) {
+      silent.delete(storeCode);
+    },
+    notResponding: () => [...silent].sort(),
     forceOutOfStock(storeCode, productCode) {
       const products = outOfStock.get(storeCode) ?? new Set();
       products.add(productCode);
@@ -53,6 +65,7 @@ function createScenarios(): SimulatorScenarios {
         .sort((a, b) => a.storeCode.localeCompare(b.storeCode) || a.productCode.localeCompare(b.productCode)),
     reset() {
       outOfStock.clear();
+      silent.clear();
     },
   };
 }
@@ -64,6 +77,7 @@ export function createSimulator(options: SimulatorOptions): Simulator {
     scenarios,
     storeSystem(storeCode, accessToken) {
       const authorize = () => {
+        if (scenarios.notResponding().includes(storeCode)) throw new StoreSystemError("Sistem toko tidak merespons", 503);
         if (accessToken !== options.accessToken) throw new StoreSystemError("Token akses ditolak", 401);
       };
       return {

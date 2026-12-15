@@ -13,6 +13,7 @@ import { products, pulls, saleLines } from "@/lib/db/schema";
 
 import type { ProductCategory } from "./catalog";
 import type { ActingUser, MonitoringContext } from "./context";
+import { lateDays } from "./late";
 import type { StoreStatus } from "./locations";
 import { liveStoresIn, listVisibleStores, requireVisibleStore, type VisibleStore } from "./scope";
 
@@ -221,16 +222,19 @@ async function firstSaleDays(ctx: MonitoringContext, storeIds: number[]): Promis
 
 /**
  * The weekday baseline of one Store for `today`: the 4 most recent same
- * weekdays of the last 8 weeks for which we hold its data. Days with a Late
- * Period will be excluded once Late Periods are recorded. Null with fewer
- * than 4 such days.
+ * weekdays of the last 8 weeks for which we hold its data and that had no
+ * Late Period. Null with fewer than 4 such days.
  */
-function baselineDays(today: BusinessDay, firstDay: BusinessDay | undefined): BusinessDay[] | null {
+export function baselineDays(
+  today: BusinessDay,
+  firstDay: BusinessDay | undefined,
+  late: Set<BusinessDay> = new Set(),
+): BusinessDay[] | null {
   if (!firstDay) return null;
   const days: BusinessDay[] = [];
   for (let week = 1; week <= BASELINE_WEEKS && days.length < BASELINE_DAYS; week++) {
     const day = addBusinessDays(today, -7 * week);
-    if (day >= firstDay) days.push(day);
+    if (day >= firstDay && !late.has(day)) days.push(day);
   }
   return days.length === BASELINE_DAYS ? days : null;
 }
@@ -250,12 +254,15 @@ async function prepare(
   const current = stores.map((s) => ({ storeId: s.id, key: "current" as const, start: period.start, end: period.end }));
 
   if (period.choice === "hari-ini") {
-    const firstDays = await firstSaleDays(ctx, ids);
+    const [firstDays, late] = await Promise.all([
+      firstSaleDays(ctx, ids),
+      lateDays(ctx, ids, { from: addBusinessDays(today, -7 * BASELINE_WEEKS), to: addBusinessDays(today, -1) }),
+    ]);
     const sinceMidnight = timeOfBusinessDay(cutoff);
     const baseline: Window[] = [];
     const comparable = new Set<number>();
     for (const store of stores) {
-      const days = baselineDays(today, firstDays.get(store.id));
+      const days = baselineDays(today, firstDays.get(store.id), late.get(store.id));
       if (!days) continue;
       comparable.add(store.id);
       for (const day of days) {

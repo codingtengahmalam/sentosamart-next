@@ -44,6 +44,8 @@ export const stores = pgTable("stores", {
   /** First successful Pull; from then on the Region is locked. */
   connectedAt: timestamp({ withTimezone: true }),
   deactivatedAt: timestamp({ withTimezone: true }),
+  /** When the Store was added ("Toko baru, ditambahkan …"). */
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
 /** Product categories, as accepted in docs/design/README.md. */
@@ -249,6 +251,29 @@ export const stockouts = pgTable(
   ],
 );
 
+/**
+ * Glossary: Late Period. Opened by a Late Store check at its Reference Time;
+ * closed by the next successful Pull that brings the Store back within
+ * 2 hours. At most one open per Store.
+ */
+export const latePeriods = pgTable(
+  "late_periods",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    storeId: integer()
+      .notNull()
+      .references(() => stores.id),
+    startedAt: timestamp({ withTimezone: true }).notNull(),
+    /** The oldest last successful Pull (across kinds) when it opened; null if a kind was never pulled. */
+    lastSuccessAt: timestamp({ withTimezone: true }),
+    endedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("late_periods_one_open_idx").on(t.storeId).where(isNull(t.endedAt)),
+    index("late_periods_store_started_idx").on(t.storeId, t.startedAt),
+  ],
+);
+
 export const alertKind = pgEnum("alert_kind", ["stockout", "sales_drop", "late_store"]);
 
 /**
@@ -267,6 +292,7 @@ export const alerts = pgTable(
       .references(() => stores.id),
     productId: integer().references(() => products.id),
     stockoutId: integer().references(() => stockouts.id),
+    latePeriodId: integer().references(() => latePeriods.id),
     /** The Reference Time of the action that raised it. */
     raisedAt: timestamp({ withTimezone: true }).notNull(),
     /** The figures the email showed. */

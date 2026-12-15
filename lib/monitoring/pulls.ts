@@ -21,6 +21,7 @@ import {
 import { StoreSystemError, type Member, type SaleLine, type StockBatch } from "@/lib/store-system/contract";
 
 import { recordAlert } from "./alerts";
+import { closeLatePeriodIfCaughtUp } from "./late";
 
 import type { ActingUser, MonitoringContext, ReferenceTime } from "./context";
 import { NotFoundError } from "./errors";
@@ -247,10 +248,15 @@ const skipped = (store: PulledStore, error: string): StorePullResult => ({
   becameConnected: false,
 });
 
-/** Pulls each target Store in turn; a Deactivated Store is skipped, a failure does not stop the others. */
+/**
+ * Pulls each target Store in turn; a Deactivated Store is skipped, a failure
+ * does not stop the others. A successful Pull that brings a Late Store back
+ * within 2 hours closes its Late Period.
+ */
 async function eachStore(
   ctx: MonitoringContext,
   target: PullTarget,
+  referenceTime: ReferenceTime,
   options: PullOptions,
   pullOne: (store: PulledStore) => Promise<StorePullResult>,
 ): Promise<StorePullResult[]> {
@@ -260,6 +266,7 @@ async function eachStore(
     options.onProgress?.({ phase: "start", storeCode: store.code, storeName: store.name, index, total: targets.length });
     const result =
       store.status === "deactivated" ? skipped(store, "Toko nonaktif tidak ditarik datanya") : await pullOne(store);
+    if (result.outcome === "success") await closeLatePeriodIfCaughtUp(ctx, store.id, referenceTime);
     results.push(result);
     options.onProgress?.({ phase: "done", index, total: targets.length, result });
   }
@@ -284,7 +291,7 @@ export async function pullSales(
   options: PullOptions = {},
 ): Promise<StorePullResult[]> {
   const productIds = await productIdsByCode(ctx);
-  return eachStore(ctx, target, options, (store) =>
+  return eachStore(ctx, target, referenceTime, options, (store) =>
     pullSalesOfStore(ctx, store, referenceTime, productIds, options.onProgress),
   );
 }
@@ -445,7 +452,7 @@ export async function pullStock(
   options: PullOptions = {},
 ): Promise<StorePullResult[]> {
   const productIds = await productIdsByCode(ctx);
-  return eachStore(ctx, target, options, (store) => pullStockOfStore(ctx, store, referenceTime, productIds));
+  return eachStore(ctx, target, referenceTime, options, (store) => pullStockOfStore(ctx, store, referenceTime, productIds));
 }
 
 function isMember(value: unknown): value is Member {
@@ -530,7 +537,29 @@ export async function pullMembers(
 ): Promise<StorePullResult[]> {
   const codes = await ctx.db.select({ id: stores.id, code: stores.code }).from(stores);
   const storeIds = new Map(codes.map((s) => [s.code, s.id]));
-  return eachStore(ctx, target, options, (store) => pullMembersOfStore(ctx, store, referenceTime, storeIds));
+  return eachStore(ctx, target, referenceTime, options, (store) => pullMembersOfStore(ctx, store, referenceTime, storeIds));
+}
+
+/**
+ * "Tarik semua": sales, then stock, then Members, for one Store or every
+ * active Store at one Reference Time.
+ */
+export async function pullEverything(
+  ctx: MonitoringContext,
+  target: PullTarget,
+  referenceTime: ReferenceTime,
+  options: PullOptions & { onKind?: (kind: PullKind) => void } = {},
+): Promise<{ kind: PullKind; results: StorePullResult[] }[]> {
+  const runs: { kind: PullKind; results: StorePullResult[] }[] = [];
+  for (const [kind, pull] of [
+    ["sales", pullSales],
+    ["stock", pullStock],
+    ["members", pullMembers],
+  ] as const) {
+    options.onKind?.(kind);
+    runs.push({ kind, results: await pull(ctx, target, referenceTime, options) });
+  }
+  return runs;
 }
 
 export type SalesAccuracy = {

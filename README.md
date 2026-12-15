@@ -48,6 +48,13 @@ Stores, joining a few days apart since 2024. Some stop shopping after a while
 (Inactive Members), and a few Member Sales happen away from the Home Store.
 The Member card page shows New, Active and Inactive Members per Home Store.
 
+**Tarik semua** runs the three Pulls in turn. Under **Skenario: toko tidak
+merespons** a Store's simulated system starts failing every request. Pull
+again later, then press **Cek toko telat** with a Reference Time more than 2
+hours after that Store's last successful Pull: it opens a Late Period, emails
+every BI Lead once, and marks the Store on Ringkasan, Penjualan and Status
+data toko. **Merespons lagi** and a full Pull close the Late Period.
+
 ## Tests
 
 ```bash

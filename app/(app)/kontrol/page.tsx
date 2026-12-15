@@ -18,6 +18,7 @@ import { requireRole } from "@/lib/server/session"
 import { appSimulator } from "@/lib/server/simulator"
 
 import { ControlPanel } from "./control-panel"
+import { NotRespondingScenarioPanel } from "./not-responding-panel"
 import { OutOfStockScenarioPanel } from "./scenario-panel"
 
 export const metadata: Metadata = { title: "Kontrol demo · Sentosa Mart" }
@@ -37,6 +38,10 @@ async function ControlContent() {
   const status = allStatus.filter((s) => s.storeStatus !== "deactivated")
   const products = new Map<string, string>(carried.map((c) => [c.productCode, c.productName]))
   const storeName = new Map(status.map((s) => [s.storeCode, s.storeName]))
+  const silent = (appSimulator()?.scenarios.notResponding() ?? []).map((code) => ({
+    code,
+    name: storeName.get(code) ?? code,
+  }))
   const active = (appSimulator()?.scenarios.outOfStock() ?? []).map((a) => ({
     ...a,
     storeName: storeName.get(a.storeCode) ?? a.storeCode,
@@ -63,6 +68,7 @@ async function ControlContent() {
         }))}
         active={active}
       />
+      <NotRespondingScenarioPanel stores={status.map((s) => ({ code: s.storeCode, name: s.storeName }))} silent={silent} />
       <Panel title="Tarikan terakhir per toko">
         <DataTable<StorePullStatus>
           rows={status}

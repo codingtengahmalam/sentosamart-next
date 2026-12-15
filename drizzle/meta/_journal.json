@@ -57,6 +57,13 @@
       "when": 1797360261859,
       "tag": "0007_members",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797361028087,
+      "tag": "0008_late_periods",
+      "breakpoints": true
     }
   ]
 }

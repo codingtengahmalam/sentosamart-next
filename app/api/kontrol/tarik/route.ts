@@ -1,6 +1,6 @@
 import { parseWibDateTime } from "@/lib/business-day";
 import { readConfig } from "@/lib/config";
-import { pullMembers, pullSales, pullStock, type PullProgress, type PullTarget } from "@/lib/monitoring/pulls";
+import { pullEverything, pullMembers, pullSales, pullStock, type PullKind, type PullProgress, type PullTarget } from "@/lib/monitoring/pulls";
 import { appContext } from "@/lib/server/context";
 import { getCurrentUser } from "@/lib/server/session";
 
@@ -9,7 +9,7 @@ const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
 const PULLS = { sales: pullSales, stock: pullStock, members: pullMembers } as const;
 
 /**
- * Runs a Pull (sales, stock or Members) from the control page and streams its
+ * Runs a Pull (sales, stock, Members, or all three in turn) from the control page and streams its
  * progress as newline-delimited JSON (one PullProgress per line), so the page
  * can show each Store's result and the 90-day history as it comes in.
  */
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     storeId?: string;
   } | null;
   const kind = body?.kind;
-  if (kind !== "sales" && kind !== "stock" && kind !== "members") return Response.json({ error: "Jenis tarikan tidak dikenal" }, { status: 400 });
+  if (kind !== "sales" && kind !== "stock" && kind !== "members" && kind !== "all") return Response.json({ error: "Jenis tarikan tidak dikenal" }, { status: 400 });
   const referenceTime = parseWibDateTime(body?.referenceTime ?? "");
   if (!referenceTime) return Response.json({ error: "Isi waktu acuan yang valid" }, { status: 400 });
   const storeId = Number(body?.storeId);
@@ -42,10 +42,18 @@ export async function POST(request: Request) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const send = (event: PullProgress | { phase: "error"; error: string }) =>
+      const send = (event: PullProgress | { phase: "kind"; kind: PullKind } | { phase: "error"; error: string }) =>
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       try {
-        await PULLS[kind](appContext(), target, referenceTime, { onProgress: send });
+        if (kind === "all") {
+          await pullEverything(appContext(), target, referenceTime, {
+            onProgress: send,
+            onKind: (k) => send({ phase: "kind", kind: k }),
+          });
+        } else {
+          send({ phase: "kind", kind });
+          await PULLS[kind](appContext(), target, referenceTime, { onProgress: send });
+        }
       } catch (error) {
         send({ phase: "error", error: error instanceof Error ? error.message : String(error) });
       }
