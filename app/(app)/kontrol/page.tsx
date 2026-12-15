@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/widgets/page-header"
 import { Panel } from "@/components/widgets/panel"
 import { LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
-import { toWibDateTimeInput } from "@/lib/business-day"
+import { businessDayOf, toWibDateTimeInput } from "@/lib/business-day"
 import { readConfig } from "@/lib/config"
 import { formatDateShort, formatTime } from "@/lib/format"
 import { listPullStatus, type StorePullStatus } from "@/lib/monitoring/pulls"
@@ -19,6 +19,7 @@ import { appSimulator } from "@/lib/server/simulator"
 
 import { ControlPanel } from "./control-panel"
 import { NotRespondingScenarioPanel } from "./not-responding-panel"
+import { SalesDropScenarioPanel } from "./sales-drop-panel"
 import { OutOfStockScenarioPanel } from "./scenario-panel"
 
 export const metadata: Metadata = { title: "Kontrol demo · Sentosa Mart" }
@@ -67,6 +68,15 @@ async function ControlContent() {
             .map((c) => ({ code: c.productCode, name: c.productName })),
         }))}
         active={active}
+      />
+      <SalesDropScenarioPanel
+        stores={status.map((s) => ({ code: s.storeCode, name: s.storeName }))}
+        defaultDay={businessDayOf(now)}
+        active={(appSimulator()?.scenarios.salesDrops() ?? []).map((d) => ({
+          ...d,
+          code: d.storeCode,
+          name: storeName.get(d.storeCode) ?? d.storeCode,
+        }))}
       />
       <NotRespondingScenarioPanel stores={status.map((s) => ({ code: s.storeCode, name: s.storeName }))} silent={silent} />
       <Panel title="Tarikan terakhir per toko">

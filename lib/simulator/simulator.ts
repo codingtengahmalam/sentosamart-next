@@ -1,7 +1,9 @@
 import type { StoreSystem, StoreSystemConnector } from "@/lib/store-system/contract";
 import { StoreSystemError } from "@/lib/store-system/contract";
 
-import { dailyTotals, salesBetween, type GeneratorOptions } from "./generator";
+import type { BusinessDay } from "@/lib/business-day";
+
+import { dailyTotals, salesBetween, type GeneratorOptions, type SalesDrop } from "./generator";
 import { membersBetween } from "./members";
 import { stockAt } from "./stock";
 
@@ -25,6 +27,7 @@ export type Simulator = {
 };
 
 export type OutOfStockScenario = { storeCode: string; productCode: string };
+export type SalesDropScenario = SalesDrop & { storeCode: string };
 
 export type SimulatorScenarios = {
   /** Forces a product Out of Stock at a Store: its Batches report nothing until cleared. */
@@ -36,6 +39,10 @@ export type SimulatorScenarios = {
   stopResponding(storeCode: string): void;
   respondAgain(storeCode: string): void;
   notResponding(): string[];
+  /** On one Business Day the Store makes only `multiplier` (0–1) of its usual transactions. */
+  dropSales(storeCode: string, businessDay: BusinessDay, multiplier: number): void;
+  clearSalesDrop(storeCode: string): void;
+  salesDrops(): SalesDropScenario[];
   /** Clears every scenario. */
   reset(): void;
 };
@@ -43,7 +50,16 @@ export type SimulatorScenarios = {
 function createScenarios(): SimulatorScenarios {
   const outOfStock = new Map<string, Set<string>>();
   const silent = new Set<string>();
+  const drops = new Map<string, SalesDrop>();
   return {
+    dropSales(storeCode, businessDay, multiplier) {
+      drops.set(storeCode, { businessDay, multiplier: Math.min(1, Math.max(0, multiplier)) });
+    },
+    clearSalesDrop(storeCode) {
+      drops.delete(storeCode);
+    },
+    salesDrops: () =>
+      [...drops.entries()].map(([storeCode, drop]) => ({ storeCode, ...drop })).sort((a, b) => a.storeCode.localeCompare(b.storeCode)),
     stopResponding(storeCode) {
       silent.add(storeCode);
     },
@@ -66,6 +82,7 @@ function createScenarios(): SimulatorScenarios {
     reset() {
       outOfStock.clear();
       silent.clear();
+      drops.clear();
     },
   };
 }
@@ -76,6 +93,10 @@ export function createSimulator(options: SimulatorOptions): Simulator {
   return {
     scenarios,
     storeSystem(storeCode, accessToken) {
+      const salesOptions = (): GeneratorOptions => ({
+        ...generator,
+        salesDrop: scenarios.salesDrops().find((d) => d.storeCode === storeCode),
+      });
       const authorize = () => {
         if (scenarios.notResponding().includes(storeCode)) throw new StoreSystemError("Sistem toko tidak merespons", 503);
         if (accessToken !== options.accessToken) throw new StoreSystemError("Token akses ditolak", 401);
@@ -83,11 +104,11 @@ export function createSimulator(options: SimulatorOptions): Simulator {
       return {
         async salesLines({ since, until, asOf }) {
           authorize();
-          return salesBetween(storeCode, { since, until: until ?? asOf, asOf }, generator);
+          return salesBetween(storeCode, { since, until: until ?? asOf, asOf }, salesOptions());
         },
         async dailyNetSales({ from, to, asOf }) {
           authorize();
-          return dailyTotals(storeCode, { from, to, asOf }, generator);
+          return dailyTotals(storeCode, { from, to, asOf }, salesOptions());
         },
         async stockBatches({ asOf }) {
           authorize();

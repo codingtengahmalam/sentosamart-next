@@ -34,7 +34,15 @@ export type GeneratorOptions = {
    * a small scale so a 90-day first Pull stays fast; the rules do not change.
    */
   scale?: number;
+  /**
+   * The "sales drop" scenario: on this Business Day the Store makes only
+   * `multiplier` of its usual transactions. The others simply do not happen;
+   * the rest are unchanged.
+   */
+  salesDrop?: SalesDrop;
 };
+
+export type SalesDrop = { businessDay: BusinessDay; multiplier: number };
 
 export type StoreProfile = {
   code: string;
@@ -153,7 +161,9 @@ export function salesOfDay(storeCode: string, day: BusinessDay, options: Generat
       });
     }
   });
-  return lines;
+  const drop = options.salesDrop;
+  if (!drop || drop.businessDay !== day || drop.multiplier >= 1) return lines;
+  return lines.filter((line) => createRandom(hashSeed(`drop|${line.transactionNo}`)).next() < drop.multiplier);
 }
 
 /** Sale lines with time after `since` and up to `until`, never after `asOf` ("now"). */

@@ -22,6 +22,7 @@ import { StoreSystemError, type Member, type SaleLine, type StockBatch } from "@
 
 import { recordAlert } from "./alerts";
 import { closeLatePeriodIfCaughtUp } from "./late";
+import { checkSalesDrop } from "./sales-drop";
 
 import type { ActingUser, MonitoringContext, ReferenceTime } from "./context";
 import { NotFoundError } from "./errors";
@@ -251,7 +252,7 @@ const skipped = (store: PulledStore, error: string): StorePullResult => ({
 /**
  * Pulls each target Store in turn; a Deactivated Store is skipped, a failure
  * does not stop the others. A successful Pull that brings a Late Store back
- * within 2 hours closes its Late Period.
+ * within 2 hours closes its Late Period, then `afterSuccess` runs.
  */
 async function eachStore(
   ctx: MonitoringContext,
@@ -259,6 +260,7 @@ async function eachStore(
   referenceTime: ReferenceTime,
   options: PullOptions,
   pullOne: (store: PulledStore) => Promise<StorePullResult>,
+  afterSuccess?: (store: PulledStore) => Promise<void>,
 ): Promise<StorePullResult[]> {
   const targets = await storesToPull(ctx, target);
   const results: StorePullResult[] = [];
@@ -266,7 +268,10 @@ async function eachStore(
     options.onProgress?.({ phase: "start", storeCode: store.code, storeName: store.name, index, total: targets.length });
     const result =
       store.status === "deactivated" ? skipped(store, "Toko nonaktif tidak ditarik datanya") : await pullOne(store);
-    if (result.outcome === "success") await closeLatePeriodIfCaughtUp(ctx, store.id, referenceTime);
+    if (result.outcome === "success") {
+      await closeLatePeriodIfCaughtUp(ctx, store.id, referenceTime);
+      await afterSuccess?.(store);
+    }
     results.push(result);
     options.onProgress?.({ phase: "done", index, total: targets.length, result });
   }
@@ -283,6 +288,7 @@ async function productIdsByCode({ db }: MonitoringContext): Promise<Map<string, 
  * time, at a Reference Time. The first successful Pull of a Store brings in
  * 90 days of history; later Pulls bring in what is new since the last one.
  * A failure is recorded with its error and does not stop the other Stores.
+ * Each successful Store Pull ends with the Sales Drop check.
  */
 export async function pullSales(
   ctx: MonitoringContext,
@@ -291,8 +297,15 @@ export async function pullSales(
   options: PullOptions = {},
 ): Promise<StorePullResult[]> {
   const productIds = await productIdsByCode(ctx);
-  return eachStore(ctx, target, referenceTime, options, (store) =>
-    pullSalesOfStore(ctx, store, referenceTime, productIds, options.onProgress),
+  return eachStore(
+    ctx,
+    target,
+    referenceTime,
+    options,
+    (store) => pullSalesOfStore(ctx, store, referenceTime, productIds, options.onProgress),
+    async (store) => {
+      await checkSalesDrop(ctx, store.id, referenceTime);
+    },
   );
 }
 

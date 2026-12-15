@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { connection } from "next/server"
 import { Suspense } from "react"
 
+import { RecentAlertsPanel } from "@/components/alerts/alert-parts"
 import { ActionPanel } from "@/components/dashboard/action-panel"
 import { AttentionStoresPanel, FreshnessPanel, IncompletePill } from "@/components/dashboard/data-panels"
 import { MemberSummaryPanel } from "@/components/members/member-panels"
@@ -24,6 +25,7 @@ import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
 import { timeOfBusinessDay } from "@/lib/business-day"
 import { formatDateLong, formatNumber, formatPercent, formatRupiahShort, weekdayName } from "@/lib/format"
+import { listAlerts, salesDropsToday } from "@/lib/monitoring/alert-history"
 import type { ActingUser } from "@/lib/monitoring/context"
 import { dataFreshness, lateStores } from "@/lib/monitoring/late"
 import { memberShare, membersByHomeStore } from "@/lib/monitoring/members"
@@ -75,7 +77,7 @@ async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter:
       </>
     )
   }
-  const [summary, hours, products, stock, outOfStock, expiring, late] = await Promise.all([
+  const [summary, hours, products, stock, outOfStock, expiring, late, drops] = await Promise.all([
     salesSummary(ctx, user, filter),
     salesByHour(ctx, user, filter),
     salesByProduct(ctx, user, filter, { limit: 5 }),
@@ -83,6 +85,7 @@ async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter:
     listOutOfStock(ctx, user, { now: filter.now }),
     listExpiringSoon(ctx, user, { now: filter.now }),
     lateStores(ctx, user, {}),
+    salesDropsToday(ctx, user, { now: filter.now }),
   ])
   const { figures, comparison } = summary
   return (
@@ -92,6 +95,7 @@ async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter:
         overview={stock}
         storeManager
         data={{ connected: 1, late: late.size, latestSalesPull: null }}
+        salesDrops={drops}
       />
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <KpiCard
@@ -149,7 +153,8 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
   const filter: SalesFilter = { period, now }
   const ctx = appContext()
   const regional = user.scope.kind === "region"
-  const [summary, hours, categories, regions, stores, products, stock, allOut, members, late, freshness] = await Promise.all([
+  const [summary, hours, categories, regions, stores, products, stock, allOut, members, late, freshness, drops, alerts] =
+    await Promise.all([
     salesSummary(ctx, user, filter),
     salesByHour(ctx, user, filter),
     salesByCategory(ctx, user, filter),
@@ -161,6 +166,9 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
     membersByHomeStore(ctx, user, { now }),
     lateStores(ctx, user, {}),
     dataFreshness(ctx, user, { now }),
+    salesDropsToday(ctx, user, { now }),
+    // Regional Managers see the Alerts emailed to them (board 13); all-Store roles the latest in scope (board 01).
+    listAlerts(ctx, user, { toMe: regional, limit: 3 }),
   ])
   const outOfStock = allOut.slice(0, 5)
   const outByStore = new Map<number, number>()
@@ -195,6 +203,7 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
           latestSalesPull: freshness.kinds[0].latest,
           statusHref: allStores ? "/status-data" : undefined,
         }}
+        salesDrops={drops}
       />
       {summary.connectedStoreCount === 0 ? (
         <NoSalesYet />
@@ -259,6 +268,13 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
               className="flex-[1_1_340px]"
               title={`Produk terlaris ${periodTitle}`}
               products={products}
+            />
+            <RecentAlertsPanel
+              className="flex-[1_1_340px]"
+              title={regional ? "Alert ke email kamu" : "Alert terbaru"}
+              alerts={alerts.rows}
+              now={now}
+              showRecipients={!regional}
             />
             <FreshnessPanel
               className="flex-[1_1_340px]"

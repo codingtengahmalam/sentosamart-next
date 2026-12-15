@@ -52,4 +52,19 @@ describe("The simulated sales generator", () => {
     expect(profile.carriedProductCodes).toHaveLength(150);
     expect([...sold].every((code) => profile.carriedProductCodes.includes(code))).toBe(true);
   });
+
+  it("keeps only a share of the day's transactions under a sales drop, from the same lines", () => {
+    const usual = salesOfDay("JKT-01", "2026-12-15");
+    const dropped = salesOfDay("JKT-01", "2026-12-15", { salesDrop: { businessDay: "2026-12-15", multiplier: 0.6 } });
+    const transactions = (lines: typeof usual) => new Set(lines.map((l) => l.transactionNo)).size;
+    const net = (lines: typeof usual) => lines.reduce((sum, l) => sum + l.netAmount, 0);
+
+    expect(transactions(dropped) / transactions(usual)).toBeGreaterThan(0.5);
+    expect(transactions(dropped) / transactions(usual)).toBeLessThan(0.7);
+    expect(net(dropped) / net(usual)).toBeLessThan(0.75);
+    expect(salesOfDay("JKT-01", "2026-12-14", { salesDrop: { businessDay: "2026-12-15", multiplier: 0.6 } })).toEqual(
+      salesOfDay("JKT-01", "2026-12-14"),
+    );
+    expect(dropped.every((line) => usual.some((u) => u.transactionNo === line.transactionNo && u.lineNo === line.lineNo && u.netAmount === line.netAmount))).toBe(true);
+  });
 });
