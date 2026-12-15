@@ -71,6 +71,13 @@
       "when": 1797364078075,
       "tag": "0009_scheduled_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797366278673,
+      "tag": "0010_sales_drop_evaluations",
+      "breakpoints": true
     }
   ]
 }

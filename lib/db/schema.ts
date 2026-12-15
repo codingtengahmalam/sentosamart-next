@@ -411,3 +411,19 @@ export const reportDeliveries = pgTable(
     index("report_deliveries_reference_time_idx").on(t.referenceTime),
   ],
 );
+
+/**
+ * The Sales Drop check is evaluated at most once per Store per Business Day
+ * (spec #1, user story 49): the first evaluation from 10:00 WIB claims the day.
+ */
+export const salesDropEvaluations = pgTable(
+  "sales_drop_evaluations",
+  {
+    storeId: integer()
+      .notNull()
+      .references(() => stores.id),
+    businessDay: date().notNull(),
+    evaluatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.businessDay] })],
+);
