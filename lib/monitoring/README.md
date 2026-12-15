@@ -20,8 +20,13 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   Out of scope is answered exactly like a missing record: throw `NotFoundError`
   (`errors.ts`); pages turn it into `notFound()`.
   Shape: `listRegionsWithStores(ctx, user)`.
-- **Role checks live here too.** Admin-only functions refuse other roles with
-  `NotFoundError`; server actions only pass the signed-in user along.
+- **Role checks live here too.** Admin-only back-office functions refuse other
+  roles with `NotFoundError`; server actions only pass the signed-in user along.
+  Time-based actions (Pulls, late-store check, report runs) take no user, so a
+  scheduler could call them; their callers check the role.
+- **Store Systems through the contract.** `ctx.storeSystems(store)` opens a
+  Store's Store System (`lib/store-system/contract.ts`): HTTP in the app, the
+  simulator (`lib/simulator/`) in-process in tests.
 - **No Next.js imports** (`next/*`, `server-only`, cookies, headers) here, so the
   layer runs under Vitest and in scripts. Next-specific glue stays in `app/`.
 - **Domain words from `GLOSSARY.md`** in names and types (Region, Store, Pull,
@@ -40,6 +45,12 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   (only while Not Connected) and deactivate Stores; the Admin home figures.
   The Store access token is write-only and never returned.
 - `catalog.ts` — the product catalog (seeded only, no CRUD).
+- `pulls.ts` — Pulls from Store Systems at a Reference Time (`pullSales`), the
+  per-Store last successful Pull (`listPullStatus`, `lastSalesPullAt`) and the
+  accuracy check against a Store's own daily totals. Pulls are actions a
+  scheduler could also call, so they take no acting user; the control page
+  checks the Admin role before calling them.
+- `sales.ts` — Net Sales reads.
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
   user per role. Tests reuse it as a fixture.
 
@@ -55,6 +66,8 @@ never query tables directly to assert. They run against real PostgreSQL:
   it needs (e.g. `await seedDemoData(ctx)`) and the suite gives the same result
   on every run.
 - `test/context.ts` exports `ctx` (and `testDb`) pointed at the test database,
+  `simulator` (the simulated Store System at a small scale, ~10 transactions a
+  day, wired into `ctx.storeSystems`),
   and `outbox`: every email the service layer sends lands there (cleared before
   each test; `outbox.failNext(n)` makes sends fail). Never Resend.
 - `test/fixtures.ts`: `givenDemoLocations(ctx)`, `givenUser(ctx, { role, region, store })`

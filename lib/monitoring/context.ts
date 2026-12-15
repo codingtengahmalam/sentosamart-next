@@ -2,6 +2,7 @@ import type { Auth } from "@/lib/auth/create-auth";
 import type { Db } from "@/lib/db/client";
 import type { EmailSender } from "@/lib/email/types";
 import type { Role } from "@/lib/roles";
+import type { StoreSystemConnector } from "@/lib/store-system/contract";
 
 /**
  * Everything the service layer depends on, passed in explicitly so tests can
@@ -17,6 +18,8 @@ export type MonitoringContext = {
   appUrl: string;
   /** Set-password tokens just issued by Better Auth, by user id (users.ts takes them out). */
   setPasswordTokens: Map<string, string>;
+  /** Opens a Store's Store System: HTTP in the app, the simulator in-process in tests. */
+  storeSystems: StoreSystemConnector;
 };
 
 /**

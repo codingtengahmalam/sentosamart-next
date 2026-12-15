@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 
 import { products, regions, stores, user } from "@/lib/db/schema";
 import type { Role } from "@/lib/roles";
+import { DEFAULT_SIMULATOR_ACCESS_TOKEN } from "@/lib/simulator/constants";
 
 import type { MonitoringContext } from "./context";
 import { demoCatalog } from "./seed-catalog";
@@ -34,8 +35,6 @@ const DEMO_LOCATIONS = [
   },
 ] as const;
 
-/** The access token the simulated Store System accepts unless SIMULATOR_ACCESS_TOKEN says otherwise. */
-export const DEFAULT_SIMULATOR_ACCESS_TOKEN = "simulator-demo-token";
 
 /** The address of a Store's simulated Store System in this app (ADR 0002). */
 export function simulatedStoreSystemUrl(appUrl: string, code: string): string {

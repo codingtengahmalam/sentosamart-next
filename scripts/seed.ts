@@ -34,7 +34,7 @@ const ctx = createMonitoringContext({
   appUrl: config.appUrl,
   authSecret: config.authSecret,
 });
-await seedDemoData(ctx);
+await seedDemoData(ctx, { simulatorAccessToken: config.simulatorAccessToken });
 await seedDemoUsers(ctx, { password, email: demoEmail });
 await db.$client.end();
 console.log("Seeded demo Regions, Stores, catalog and users");

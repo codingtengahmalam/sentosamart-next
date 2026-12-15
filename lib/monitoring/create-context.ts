@@ -3,16 +3,20 @@ import type { BetterAuthPlugin } from "better-auth";
 import { createAuth } from "@/lib/auth/create-auth";
 import type { Db } from "@/lib/db/client";
 import type { EmailSender } from "@/lib/email/types";
+import type { StoreSystemConnector } from "@/lib/store-system/contract";
+import { httpStoreSystems } from "@/lib/store-system/http-client";
 
 import type { MonitoringContext } from "./context";
 
-/** Wires the database, email sender and auth into one service-layer context. */
+/** Wires the database, email sender, auth and Store System access into one service-layer context. */
 export function createMonitoringContext(options: {
   db: Db;
   email: EmailSender;
   appUrl: string;
   authSecret: string;
   authPlugins?: BetterAuthPlugin[];
+  /** Defaults to the HTTP client of the Store System contract. */
+  storeSystems?: StoreSystemConnector;
 }): MonitoringContext {
   const setPasswordTokens = new Map<string, string>();
   return {
@@ -20,6 +24,7 @@ export function createMonitoringContext(options: {
     email: options.email,
     appUrl: options.appUrl,
     setPasswordTokens,
+    storeSystems: options.storeSystems ?? httpStoreSystems(),
     auth: createAuth({
       db: options.db,
       baseURL: options.appUrl,
