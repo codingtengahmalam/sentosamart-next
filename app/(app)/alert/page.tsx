@@ -4,13 +4,7 @@ import Link from "next/link"
 import { connection } from "next/server"
 import { Suspense } from "react"
 
-import {
-  ALERT_KIND_LABEL,
-  AlertKindPill,
-  AlertRecipients,
-  AlertStatusText,
-  alertHeadline,
-} from "@/components/alerts/alert-parts"
+import { AlertKindPill, AlertRecipients, AlertStatusText } from "@/components/alerts/alert-parts"
 import { buttonVariants } from "@/components/ui/button"
 import { CellTitle, DataTable } from "@/components/widgets/data-table"
 import { PageHeader } from "@/components/widgets/page-header"
@@ -19,12 +13,12 @@ import { ExportButton } from "@/components/widgets/export-button"
 import { QueryChips } from "@/components/widgets/query-chips"
 import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { formatMoment, formatNumber } from "@/lib/format"
-import { listAlerts, type AlertRow } from "@/lib/monitoring/alert-history"
-import type { AlertKind } from "@/lib/monitoring/alerts"
+import { ALERT_FILTER_KIND, ALERT_KIND_LABEL, alertHeadline, listAlerts, type AlertRow } from "@/lib/monitoring/alert-history"
 import type { ActingUser } from "@/lib/monitoring/context"
 import { listVisibleStores } from "@/lib/monitoring/scope"
 import { appContext } from "@/lib/server/context"
 import { requireRole } from "@/lib/server/session"
+import { VIEWER_ROLES } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Alert · Sentosa Mart" }
 
@@ -36,11 +30,6 @@ const FILTERS = [
   { value: "penjualan-turun", label: "Penjualan turun" },
   { value: "data-telat", label: "Data telat" },
 ] as const
-const FILTER_KIND: Record<string, AlertKind> = {
-  "stok-habis": "stockout",
-  "penjualan-turun": "sales_drop",
-  "data-telat": "late_store",
-}
 
 const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : undefined)
 
@@ -97,12 +86,12 @@ function pageHref(filter: string, page: number) {
 }
 
 async function AlertContent({ searchParams }: { searchParams: PageProps<"/alert">["searchParams"] }) {
-  const user = await requireRole("bi_lead", "bi_analyst", "regional_manager", "store_manager")
+  const user = await requireRole(...VIEWER_ROLES)
   const params = await searchParams
   await connection()
   const now = new Date()
   const filter = one(params.jenis) ?? "semua"
-  const kind = FILTER_KIND[filter]
+  const kind = ALERT_FILTER_KIND[filter]
   const chosen = kind ? filter : "semua"
   const page = Math.max(1, Number.parseInt(one(params.halaman) ?? "1", 10) || 1)
   const [{ total, rows }, scope] = await Promise.all([

@@ -87,11 +87,11 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   phone digits.
 - `late.ts` — the Late Store check (`checkLateStores`, an action with a
   Reference Time): a connected Store whose oldest last successful Pull across
-  sales, stock and Members (a kind never pulled counts as missing) is more
-  than 2 hours old opens a Late Period (`late_periods`, one open per Store)
+  sales, stock and Members (a kind never pulled counts from the moment the
+  Store connected) is more than 2 hours old opens a Late Period (`late_periods`, one open per Store)
   and one Alert to every BI Lead ("Data telat"). Every successful Pull calls
   `closeLatePeriodIfCaughtUp`, which closes it once all three kinds are within
-  2 hours again; no email. Reads: `lateStores` (markers), `listDataStatus`
+  2 hours again (never before the period started); no email. Reads: `lateStores` (markers), `listDataStatus`
   (Status data toko), `dataFreshness` (Kesegaran data), `lateDays` (the
   weekday baseline leaves out days with a Late Period).
 - `pulls.ts` also holds `pullEverything` ("Tarik semua"): sales, stock, then
@@ -101,10 +101,11 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   Reference Time are compared with the average up to the same time of day on
   the weekday baseline (`baselineDays`: 4 same weekdays without a Late
   Period within 8 weeks, none with fewer). The check is skipped while the
-  Store has an open Late Period. At least 20% below records one Alert per
-  Store per Business Day (`sales_drop:<store>:<day>`) and emails the Region's
-  Regional Managers ("Penjualan turun"). Until an Alert is raised, every
-  later sales Pull that day evaluates again.
+  Store has an open Late Period. Each Store is evaluated at most once per
+  Business Day (`sales_drop_evaluations`): the first Pull from 10:00 that can
+  evaluate claims the day. At least 20% below records one Alert
+  (`sales_drop:<store>:<day>`) and emails the Region's Regional Managers
+  ("Penjualan turun").
 - `alert-history.ts` — Alert reads for the user's scope: `listAlerts` (the
   Alert page and the Ringkasan lists, with recipients and status: Stockout
   and Late Store Alerts are Aktif while their Stockout or Late Period is open
@@ -138,7 +139,9 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   and its PDF (`ctx.reportPdf`), and emails it with up to 4 attempts. A period
   that still fails is recorded as Failed, every BI Lead gets "[Laporan gagal]",
   and the next run tries it again. Deliveries keep the report's name, so the
-  history survives a deleted Scheduled Report.
+  history survives a deleted Scheduled Report. A Store's Scheduled Report
+  still sends the periods that start by the day the Store was deactivated,
+  then is no longer due.
 - `cursor.ts` — `cursorRows`: a query's rows in batches from a server-side
   cursor, so a large export never sits in memory whole.
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one

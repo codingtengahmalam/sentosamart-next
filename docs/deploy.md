@@ -72,8 +72,10 @@ alias dc='docker compose -f compose.production.yaml --env-file deploy.env'
 
 ## Switching the simulator on for the demo
 
-The simulated Store Systems and **Kontrol demo** run only with
-`SIMULATOR_ENABLED=true` (ADR 0002). The demo Stores are seeded to pull from
+The simulated Store Systems and the scenario panels on **Kontrol demo** run
+only with `SIMULATOR_ENABLED=true` (ADR 0002). Kontrol demo itself, with its
+Pull, late check and report-run buttons, is always there for the Admin
+(ADR 0005). The demo Stores are seeded to pull from
 the app itself at `INTERNAL_BASE_URL` (`http://127.0.0.1:3000` in the
 container), using `SIMULATOR_ACCESS_TOKEN`.
 
@@ -85,7 +87,8 @@ container), using `SIMULATOR_ACCESS_TOKEN`.
    **Tarik semua**. The first Pull of each Store loads 90 days of history and
    takes a minute or two.
 
-Set `SIMULATOR_ENABLED=false` and run `dc up -d app` to turn it off again.
+Set `SIMULATOR_ENABLED=false` and run `dc up -d app` to turn it off again;
+the demo Stores' Pulls then fail, since their Store System is gone.
 Scenarios live in the app's memory and are cleared on restart.
 
 ## Updating

@@ -76,6 +76,33 @@ describe("The Late Store check", () => {
     expect(outbox.messages).toHaveLength(1);
   });
 
+  it("counts a kind never pulled from the moment the Store was connected", async () => {
+    const { id } = await givenStores();
+    const dewi = await givenUser(ctx, { role: "bi_lead" });
+    await pullSales(ctx, { storeId: id("JKT-01") }, T0); // connects it; no stock or Member Pull yet
+
+    expect((await checkLateStores(ctx, T0)).filter((r) => r.late)).toEqual([]);
+    expect((await checkLateStores(ctx, at(120))).filter((r) => r.late)).toEqual([]);
+    expect((await checkLateStores(ctx, at(121))).filter((r) => r.opened).map((r) => r.storeCode)).toEqual(["JKT-01"]);
+    const [email] = outbox.to(dewi.email);
+    expect(email.subject).toBe("[Data telat] Sentosa Mart Kemang tidak bisa ditarik sejak 10.00");
+  });
+
+  it("is not closed by a Pull or check at a Reference Time before the Late Period started", async () => {
+    const { id } = await givenStores();
+    await givenUser(ctx, { role: "bi_lead" });
+    await pullAll({ storeId: id("JKT-01") }, T0);
+    await checkLateStores(ctx, at(150));
+    expect(await lateCodes()).toEqual(["JKT-01"]);
+
+    await checkLateStores(ctx, at(60));
+    await pullAll({ storeId: id("JKT-01") }, at(100));
+    expect(await lateCodes()).toEqual(["JKT-01"]);
+
+    await pullAll({ storeId: id("JKT-01") }, at(181));
+    expect(await lateCodes()).toEqual([]);
+  });
+
   it("does not mark a quiet Store with successful Pulls, a Not Connected Store or a Deactivated Store", async () => {
     const { admin, id } = await givenStores();
     const night = new Date("2026-12-15T16:00:00Z"); // 23:00 WIB, the Store is closed

@@ -12,6 +12,7 @@ import { listReportDeliveries, listScheduledReports } from "@/lib/monitoring/sch
 import { listVisibleStores } from "@/lib/monitoring/scope"
 import { appContext } from "@/lib/server/context"
 import { requireRole } from "@/lib/server/session"
+import { VIEWER_ROLES } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Laporan · Sentosa Mart" }
 
@@ -19,7 +20,7 @@ const one = (value: string | string[] | undefined) => (typeof value === "string"
 const isDay = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined)
 
 async function LaporanContent({ searchParams }: { searchParams: PageProps<"/laporan">["searchParams"] }) {
-  const user = await requireRole("bi_lead", "bi_analyst", "regional_manager", "store_manager")
+  const user = await requireRole(...VIEWER_ROLES)
   await connection()
   const params = await searchParams
   const ctx = appContext()

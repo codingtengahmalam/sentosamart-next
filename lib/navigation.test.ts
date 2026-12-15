@@ -45,17 +45,8 @@ describe("menuForRole", () => {
     )
   })
 
-  it("gives the Admin the back office and no monitoring pages", () => {
+  it("gives the Admin the back office and the control page, where every Pull, check and report run starts (ADR 0005), and no monitoring pages", () => {
     expect(ids(menuForRole("admin"))).toEqual([
-      "beranda",
-      "toko",
-      "katalog",
-      "pengguna",
-    ])
-  })
-
-  it("adds the control page for the Admin when the simulator is on", () => {
-    expect(ids(menuForRole("admin", { simulatorEnabled: true }))).toEqual([
       "beranda",
       "toko",
       "katalog",
@@ -65,7 +56,7 @@ describe("menuForRole", () => {
   })
 
   it("never shows the control page to other roles", () => {
-    expect(ids(menuForRole("bi_lead", { simulatorEnabled: true }))).not.toContain(
+    expect(ids(menuForRole("bi_lead"))).not.toContain(
       "kontrol",
     )
   })

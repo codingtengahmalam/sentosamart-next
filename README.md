@@ -29,9 +29,10 @@ from an emailed link. Without `RESEND_API_KEY`, development prints emails
 ### Demo data: the simulated Store System
 
 With `SIMULATOR_ENABLED=true` the app serves a simulated Store System for every
-Store at `/api/sim/stores/<code>` (ADR 0002), and the Admin gets **Kontrol
-demo** (`/kontrol`). Nothing runs on a timer (ADR 0005): pick a Reference Time
-there and press **Tarik penjualan**. A Store's first Pull brings in 90 days of
+Store at `/api/sim/stores/<code>` (ADR 0002), and **Kontrol demo** (`/kontrol`,
+Admin only) shows the scenario panels. Nothing runs on a timer (ADR 0005): pick
+a Reference Time on Kontrol demo and press **Tarik penjualan**; the Pull, late
+check and report-run buttons are there whether or not the simulator is on. A Store's first Pull brings in 90 days of
 history (about 60,000 sale lines a Store) and turns it from "Toko baru" into
 connected. The seeder points the demo Stores at `BETTER_AUTH_URL` + the
 simulator path, so seed with the same `BETTER_AUTH_URL` the app runs on.
@@ -56,8 +57,9 @@ every BI Lead once, and marks the Store on Ringkasan, Penjualan and Status
 data toko. **Merespons lagi** and a full Pull close the Late Period.
 
 Under **Skenario: penjualan turun** a Store makes only part of its usual
-transactions on the chosen day. A sales Pull at 10.00 or later then compares
-the day so far with the same weekday's baseline. At 20% or more below, it
+transactions on the chosen day. The first sales Pull at 10.00 or later that
+day compares the day so far with the same weekday's baseline; each Store is
+evaluated once a day, so set the scenario before that Pull. At 20% or more below, it
 emails the Region's Regional Managers once that day, shows the blue callout
 on Ringkasan, and lists the Alert on the **Alert** page, which every role
 except the Admin sees for its own scope. **Pulihkan** clears the scenario.

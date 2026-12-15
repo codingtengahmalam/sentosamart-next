@@ -402,22 +402,3 @@ export async function recordVisit(
     })
     .where(and(eq(userAccess.userId, userId)));
 }
-
-/** Users of a role, e.g. every BI Lead for a Late Store Alert. Disabled users are left out. */
-export async function listActiveUsersByRole(
-  { db }: MonitoringContext,
-  role: Role,
-): Promise<{ id: string; name: string; email: string; regionId: number | null; storeId: number | null }[]> {
-  return db
-    .select({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      regionId: userAccess.regionId,
-      storeId: userAccess.storeId,
-    })
-    .from(user)
-    .innerJoin(userAccess, eq(userAccess.userId, user.id))
-    .where(and(eq(userAccess.role, role), sql`coalesce(${user.banned}, false) = false`))
-    .orderBy(asc(user.name));
-}

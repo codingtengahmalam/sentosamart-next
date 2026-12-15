@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNull, lt, max, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lt, lte, max, or } from "drizzle-orm";
 
 import { businessDayOf, startOfBusinessDay, type BusinessDay } from "@/lib/business-day";
 import { latePeriods, pulls, regions, stores } from "@/lib/db/schema";
@@ -43,10 +43,28 @@ function oldest(last: Record<Kind, Date | null>): Date | null {
   return found;
 }
 
-const isLateAt = (last: Record<Kind, Date | null>, referenceTime: Date) => {
-  const old = oldest(last);
-  return old === null || referenceTime.getTime() - old.getTime() > LATE_AFTER_MS;
+/**
+ * Late when the oldest last successful Pull is more than 2 hours before the
+ * Reference Time. A kind never pulled counts from the moment the Store was
+ * connected (its first successful Pull), so a newly connected Store has 2
+ * hours to complete its other Pulls.
+ */
+const isLateAt = (last: Record<Kind, Date | null>, connectedAt: Date | null, referenceTime: Date) => {
+  let old: Date | null = null;
+  for (const kind of KINDS) {
+    const at = last[kind] ?? connectedAt;
+    if (!at) return true;
+    if (!old || at < old) old = at;
+  }
+  return referenceTime.getTime() - old!.getTime() > LATE_AFTER_MS;
 };
+
+/** Closes the Store's open Late Period, unless it started after this Reference Time. */
+const closeOpenLatePeriod = (ctx: MonitoringContext, storeId: number, referenceTime: Date) =>
+  ctx.db
+    .update(latePeriods)
+    .set({ endedAt: referenceTime })
+    .where(and(eq(latePeriods.storeId, storeId), isNull(latePeriods.endedAt), lte(latePeriods.startedAt, referenceTime)));
 
 export type LateCheckResult = {
   storeId: number;
@@ -67,7 +85,7 @@ export type LateCheckResult = {
  */
 export async function checkLateStores(ctx: MonitoringContext, referenceTime: ReferenceTime): Promise<LateCheckResult[]> {
   const connected = await ctx.db
-    .select({ id: stores.id, code: stores.code, name: stores.name })
+    .select({ id: stores.id, code: stores.code, name: stores.name, connectedAt: stores.connectedAt })
     .from(stores)
     .where(eq(stores.status, "connected"))
     .orderBy(stores.code);
@@ -77,7 +95,7 @@ export async function checkLateStores(ctx: MonitoringContext, referenceTime: Ref
 
   for (const store of connected) {
     const lastSuccessAt = oldest(last.get(store.id)!);
-    const late = isLateAt(last.get(store.id)!, referenceTime);
+    const late = isLateAt(last.get(store.id)!, store.connectedAt, referenceTime);
     let opened = false;
     if (late) {
       const sent = await ctx.db.transaction(async (tx) => {
@@ -102,10 +120,7 @@ export async function checkLateStores(ctx: MonitoringContext, referenceTime: Ref
       }
     } else {
       // A Pull already closes it; this only tidies a period left open.
-      await ctx.db
-        .update(latePeriods)
-        .set({ endedAt: referenceTime })
-        .where(and(eq(latePeriods.storeId, store.id), isNull(latePeriods.endedAt)));
+      await closeOpenLatePeriod(ctx, store.id, referenceTime);
     }
     results.push({ storeId: store.id, storeCode: store.code, storeName: store.name, late, opened, lastSuccessAt });
   }
@@ -116,7 +131,8 @@ export async function checkLateStores(ctx: MonitoringContext, referenceTime: Ref
 
 /**
  * After a successful Pull: closes the Store's open Late Period when the Pull
- * brought every kind back within 2 hours of its Reference Time.
+ * brought every kind back within 2 hours of its Reference Time. A Pull at a
+ * Reference Time before the period started leaves it open.
  */
 export async function closeLatePeriodIfCaughtUp(
   ctx: MonitoringContext,
@@ -124,11 +140,9 @@ export async function closeLatePeriodIfCaughtUp(
   referenceTime: ReferenceTime,
 ): Promise<void> {
   const last = (await lastSuccesses(ctx.db, [storeId])).get(storeId)!;
-  if (isLateAt(last, referenceTime)) return;
-  await ctx.db
-    .update(latePeriods)
-    .set({ endedAt: referenceTime })
-    .where(and(eq(latePeriods.storeId, storeId), isNull(latePeriods.endedAt)));
+  const [store] = await ctx.db.select({ connectedAt: stores.connectedAt }).from(stores).where(eq(stores.id, storeId));
+  if (isLateAt(last, store?.connectedAt ?? null, referenceTime)) return;
+  await closeOpenLatePeriod(ctx, storeId, referenceTime);
 }
 
 /**

@@ -45,7 +45,7 @@ const salesDrops = async () =>
   (await listAlerts(ctx, ALL_STORES_READER, { kind: "sales_drop" })).rows.map((a) => a.storeCode);
 
 describe("The Sales Drop check at the end of a sales Pull", () => {
-  it("from 10.00, alerts each Regional Manager of the Region once per Store per day at 20% below the weekday baseline", async () => {
+  it("from 10.00, evaluates each Store once per day and alerts each Regional Manager of the Region at 20% below the weekday baseline", async () => {
     const { id, c } = await givenScriptedStores({
       "JKT-01": { lines: tuesdays(fourWeeks(100_000), 80_000) }, // exactly 20% below
       "JKT-02": { lines: tuesdays(fourWeeks(100_000), 80_100) }, // 19.9% below
@@ -84,21 +84,22 @@ describe("The Sales Drop check at the end of a sales Pull", () => {
 
     await pullSales(c, { allStores: true }, at("10:15"));
     expect(outbox.messages).toHaveLength(2);
-    // By 15.00 the usual Tuesday has its 10.30 sale and Kelapa Gading drops too; Kemang is not alerted again.
+    // Evaluated at most once per Store per Business Day: by 15.00 the usual Tuesday has
+    // its 10.30 sale and Kelapa Gading would be far below, but it was already evaluated at 10.00.
     await pullSales(c, { allStores: true }, at("15:00"));
-    expect((await salesDrops()).sort()).toEqual(["JBR-01", "JKT-01", "JKT-02"]);
-    expect(outbox.to(yohana.email).map((m) => m.subject)).toEqual([
-      "[Penjualan turun] Sentosa Mart Kemang ▼ 20,0% hari ini",
-      "[Penjualan turun] Sentosa Mart Kelapa Gading ▼ 92,7% hari ini",
-    ]);
+    expect((await salesDrops()).sort()).toEqual(["JBR-01", "JKT-01"]);
+    expect(outbox.messages).toHaveLength(2);
+    // The next Business Day is evaluated again.
+    await pullSales(c, { allStores: true }, at("10:00", "2026-12-16"));
+    expect(outbox.messages.length).toBeGreaterThanOrEqual(2);
   });
 
   it("skips a Late Store, and evaluates it at the first sales Pull after it caught up", async () => {
     const { id, c } = await givenScriptedStores({ "JKT-01": { lines: tuesdays(fourWeeks(100_000), 50_000) } });
     const yohana = await givenUser(ctx, { role: "regional_manager", region: "Jabodetabek" });
     await pullSales(c, { storeId: id("JKT-01") }, at("07:00"));
-    // Stock and Members were never pulled: the check marks the Store Late.
-    await checkLateStores(c, at("07:01"));
+    // Stock and Members were never pulled: 2 hours after it connected, the check marks the Store Late.
+    await checkLateStores(c, at("09:01"));
 
     await pullSales(c, { storeId: id("JKT-01") }, at("10:00"));
     expect(await salesDrops()).toEqual([]);

@@ -22,7 +22,7 @@ export type AppConfig = {
   resendApiKey: string | undefined;
   /** Sender, on a Resend-verified domain: "Monitoring Sentosa Mart <monitoring@example.com>". */
   emailFrom: string;
-  /** Turns on the simulated Store System and the control page (ADR 0002, 0005). */
+  /** Turns on the simulated Store System and the control page's scenarios (ADR 0002). */
   simulatorEnabled: boolean;
   /** The access token the simulated Store Systems accept; the seeder gives it to the demo Stores. */
   simulatorAccessToken: string;
@@ -37,6 +37,11 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const appUrl = env.BETTER_AUTH_URL ?? "http://localhost:3000";
   const authSecret = required(env, "BETTER_AUTH_SECRET");
+  const simulatorEnabled = env.SIMULATOR_ENABLED === "true";
+  // In production the simulator's public endpoints must not accept the token committed to this repo.
+  if (simulatorEnabled && env.NODE_ENV === "production" && !env.SIMULATOR_ACCESS_TOKEN) {
+    throw new Error("SIMULATOR_ACCESS_TOKEN is not set. See env.example.");
+  }
   return {
     appUrl,
     internalUrl: env.INTERNAL_BASE_URL || appUrl,
@@ -45,7 +50,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     reportSigningKey: env.REPORT_SIGNING_KEY || authSecret,
     resendApiKey: env.RESEND_API_KEY || undefined,
     emailFrom: env.EMAIL_FROM ?? "Monitoring Sentosa Mart <onboarding@resend.dev>",
-    simulatorEnabled: env.SIMULATOR_ENABLED === "true",
+    simulatorEnabled,
     simulatorAccessToken: env.SIMULATOR_ACCESS_TOKEN || DEFAULT_SIMULATOR_ACCESS_TOKEN,
   };
 }

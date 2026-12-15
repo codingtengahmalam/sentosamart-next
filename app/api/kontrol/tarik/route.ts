@@ -1,5 +1,4 @@
 import { parseWibDateTime } from "@/lib/business-day";
-import { readConfig } from "@/lib/config";
 import { pullEverything, pullMembers, pullSales, pullStock, type PullKind, type PullProgress, type PullTarget } from "@/lib/monitoring/pulls";
 import { appContext } from "@/lib/server/context";
 import { getCurrentUser } from "@/lib/server/session";
@@ -14,7 +13,6 @@ const PULLS = { sales: pullSales, stock: pullStock, members: pullMembers } as co
  * can show each Store's result and the 90-day history as it comes in.
  */
 export async function POST(request: Request) {
-  if (!readConfig().simulatorEnabled) return notFound();
   const user = await getCurrentUser();
   if (user?.role !== "admin") return notFound();
   // JSON only and same-site only: a cross-site form cannot start a Pull.

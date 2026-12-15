@@ -74,8 +74,6 @@ const CONTROL: ItemDef = {
 export type MenuOptions = {
   /** Counts shown next to Stok, Alert and Status data toko. Zero or missing hides the badge. */
   badges?: Partial<Record<BadgeKey, number>>
-  /** The control page exists only while the simulated Store System is on. */
-  simulatorEnabled?: boolean
 }
 
 /** The sidebar menu for a role, in display order. */
@@ -101,6 +99,6 @@ export function menuForRole(role: Role, options: MenuOptions = {}): MenuEntry[] 
           },
         ]
       : []),
-    ...allowed(options.simulatorEnabled ? [...AFTER, CONTROL] : AFTER),
+    ...allowed([...AFTER, CONTROL]),
   ]
 }

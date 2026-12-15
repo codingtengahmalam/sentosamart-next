@@ -46,6 +46,7 @@ import { listExpiringSoon, listOutOfStock, stockOverview } from "@/lib/monitorin
 import { hrefWith, parseSalesPeriod, PERIOD_LABELS } from "@/lib/sales-period"
 import { appContext } from "@/lib/server/context"
 import { requireRole } from "@/lib/server/session"
+import { VIEWER_ROLES } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Ringkasan · Sentosa Mart" }
 
@@ -164,7 +165,7 @@ async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter:
 }
 
 async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ringkasan">["searchParams"] }) {
-  const user = await requireRole("bi_lead", "bi_analyst", "regional_manager", "store_manager")
+  const user = await requireRole(...VIEWER_ROLES)
   const params = await searchParams
   await connection()
   const now = new Date()

@@ -135,7 +135,6 @@ export default function ComponentCatalogPage() {
                         : role === "regional_manager"
                           ? { stok: 5, alert: 5 }
                           : BADGES,
-                    simulatorEnabled: true,
                   })}
                 />
               </div>

@@ -7,7 +7,7 @@ import {
   timeOfBusinessDay,
   type BusinessDay,
 } from "@/lib/business-day";
-import { alerts, latePeriods, regions, stockouts, stores } from "@/lib/db/schema";
+import { latePeriods, regions, salesDropEvaluations, stockouts, stores } from "@/lib/db/schema";
 import { renderEmail } from "@/lib/email/layout";
 import { formatDelta, formatNumber, formatPercent, formatRupiah, formatTime, weekdayName } from "@/lib/format";
 
@@ -59,15 +59,26 @@ async function isLate({ db }: MonitoringContext, storeId: number): Promise<boole
   return open.length > 0;
 }
 
-async function alreadyRaised({ db }: MonitoringContext, storeId: number, day: BusinessDay): Promise<boolean> {
-  const found = await db.select({ id: alerts.id }).from(alerts).where(eq(alerts.occurrence, occurrence(storeId, day)));
-  return found.length > 0;
+/** Claims the Store's one evaluation of the Business Day; false when an earlier Pull already had it. */
+async function claimEvaluation(
+  { db }: MonitoringContext,
+  storeId: number,
+  day: BusinessDay,
+  referenceTime: ReferenceTime,
+): Promise<boolean> {
+  const claimed = await db
+    .insert(salesDropEvaluations)
+    .values({ storeId, businessDay: day, evaluatedAt: referenceTime })
+    .onConflictDoNothing()
+    .returning({ storeId: salesDropEvaluations.storeId });
+  return claimed.length > 0;
 }
 
 /**
  * The Sales Drop check, run at the end of a Store's successful sales Pull.
- * From 10:00 WIB, at most one Alert per Store per Business Day, skipped
- * while the Store is Late. Net Sales up to the Reference Time's time of day
+ * From 10:00 WIB, evaluated at most once per Store per Business Day: the
+ * first Pull that can evaluate claims the day, and later Pulls skip it. A
+ * Store that is Late is skipped without using up the day. Net Sales up to the Reference Time's time of day
  * are compared with the average up to the same time on the 4 most recent
  * same weekdays without a Late Period within 8 weeks; with fewer than 4 no
  * evaluation. 20% or more below is a Sales Drop, emailed to the Region's
@@ -81,7 +92,6 @@ export async function checkSalesDrop(
   const sinceMidnight = timeOfBusinessDay(referenceTime);
   if (sinceMidnight < SALES_DROP_FROM_MS) return false;
   const today = businessDayOf(referenceTime);
-  if (await alreadyRaised(ctx, storeId, today)) return false;
   if (await isLate(ctx, storeId)) return false;
 
   const [firstDays, late] = await Promise.all([
@@ -90,6 +100,7 @@ export async function checkSalesDrop(
   ]);
   const days = baselineDays(today, firstDays.get(storeId), late.get(storeId));
   if (!days) return false;
+  if (!(await claimEvaluation(ctx, storeId, today, referenceTime))) return false;
 
   const current = await salesUpTo(ctx, storeId, startOfBusinessDay(today), referenceTime);
   let baselineSum = 0;

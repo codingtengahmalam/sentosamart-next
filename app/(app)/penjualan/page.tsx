@@ -39,6 +39,7 @@ import { hrefWith, parseSalesPeriod, PERIOD_LABELS, periodQuery } from "@/lib/sa
 import { appContext } from "@/lib/server/context"
 import { orNotFound } from "@/lib/server/location-params"
 import { requireRole } from "@/lib/server/session"
+import { VIEWER_ROLES } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Penjualan · Sentosa Mart" }
 
@@ -244,7 +245,7 @@ function ComparePanel({
 }
 
 async function SalesContent({ searchParams }: { searchParams: PageProps<"/penjualan">["searchParams"] }) {
-  const user = await requireRole("bi_lead", "bi_analyst", "regional_manager", "store_manager")
+  const user = await requireRole(...VIEWER_ROLES)
   const params = await searchParams
   const level = await resolveLevel(user, params)
   await connection()
@@ -269,12 +270,13 @@ async function SalesContent({ searchParams }: { searchParams: PageProps<"/penjua
         : Promise.resolve(null),
     lateStores(ctx, user, { regionId: filter.regionId, storeId: filter.storeId }),
   ])
-  const incomplete = late.size > 0 && period.choice !== "pilih"
+  const today = businessDayOf(now)
+  // Late Stores leave today's figures incomplete: every period that includes today.
+  const incomplete = late.size > 0 && (period.choice !== "pilih" || period.to >= today)
   const { figures, comparison } = summary
   const isToday = period.choice === "hari-ini"
   const weekday = weekdayName(now)
   const context = comparison ? `dari ${comparison.label}` : undefined
-  const today = businessDayOf(now)
 
   return (
     <>

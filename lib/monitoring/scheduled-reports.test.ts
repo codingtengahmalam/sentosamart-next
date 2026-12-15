@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { addBusinessDays, businessDayOf } from "@/lib/business-day";
 import { ctx, outbox, reportPdfs } from "@/test/context";
 import { givenDemoLocations, givenUser } from "@/test/fixtures";
 
@@ -177,9 +178,12 @@ describe("Scheduled Reports", () => {
     expect((await listReportDeliveries(ctx, t.biLead)).map((d) => d.status)).toEqual(["sent", "failed"]);
   });
 
-  it("stops a Store's schedule once the Store is deactivated, while Region Reports keep sending", async () => {
+  it("sends a deactivated Store's last periods, then stops its schedule; Region Reports keep sending", async () => {
     const t = await givenTeam();
-    await pullSales(ctx, { allStores: true }, at("2026-12-14 06:00"));
+    // Deactivation is stamped with the wall clock, so this test works from today's Business Day.
+    const closedOn = businessDayOf(new Date());
+    const morning = (day: string) => at(`${day} 07:00`);
+    await pullSales(ctx, { allStores: true }, at(`${closedOn} 06:00`));
     const kemang = { kind: "store", storeId: t.storeId("JKT-01") } as const;
     await createScheduledReport(ctx, t.biLead, { name: "Kemang harian", cadence: "daily", scope: kemang, recipientIds: [t.smKemang.id] });
     await createScheduledReport(ctx, t.biLead, {
@@ -188,16 +192,18 @@ describe("Scheduled Reports", () => {
       scope: { kind: "region", regionId: t.regionId("Jabodetabek") },
       recipientIds: [t.rmJakarta.id],
     });
-    const run = async (wib: string) => (await runDueReports(ctx, at(wib))).map((r) => [r.reportName, r.period.from, r.outcome]);
-    expect(await run("2026-12-14 07:00")).toEqual([
-      ["Kemang harian", "2026-12-13", "sent"],
-      ["Jabodetabek harian", "2026-12-13", "sent"],
-    ]);
-
-    // A Deactivated Store is no longer monitored: its own schedule is no longer due.
     await deactivateStore(ctx, t.admin, t.storeId("JKT-01"));
-    expect(await run("2026-12-15 07:00")).toEqual([["Jabodetabek harian", "2026-12-14", "sent"]]);
-    const kemangRow = (await listScheduledReports(ctx, t.biLead, at("2026-12-15 09:00"))).find((r) => r.name === "Kemang harian");
+    const run = async (day: string) => (await runDueReports(ctx, morning(day))).map((r) => [r.reportName, r.period.from, r.outcome]);
+
+    // The closing day still has data: its daily Report is sent.
+    const next = addBusinessDays(closedOn, 1);
+    expect(await run(next)).toEqual([
+      ["Kemang harian", closedOn, "sent"],
+      ["Jabodetabek harian", closedOn, "sent"],
+    ]);
+    // Periods after it are no longer due for the Store; the Region's are.
+    expect(await run(addBusinessDays(closedOn, 2))).toEqual([["Jabodetabek harian", next, "sent"]]);
+    const kemangRow = (await listScheduledReports(ctx, t.biLead, at(`${addBusinessDays(closedOn, 2)} 09:00`))).find((r) => r.name === "Kemang harian");
     expect(kemangRow).toMatchObject({ scopeLabel: "Sentosa Mart Kemang (nonaktif)", nextDue: null });
 
     // And no new schedule can be made for it.

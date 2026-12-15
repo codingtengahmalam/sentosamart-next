@@ -1,7 +1,8 @@
 import { businessDayOf, startOfBusinessDay } from "@/lib/business-day";
-import { formatDateShort, formatMonthShort, formatTime } from "@/lib/format";
+import { formatMonthShort } from "@/lib/format";
+import { VIEWER_ROLES } from "@/lib/roles";
 
-import { listAlerts, type AlertRow } from "./alert-history";
+import { ALERT_FILTER_KIND, ALERT_KIND_LABEL, alertHeadline, listAlerts } from "./alert-history";
 import type { ActingUser, MonitoringContext } from "./context";
 import { NotFoundError } from "./errors";
 import { listDataStatus, type DataStatus } from "./late";
@@ -52,8 +53,6 @@ export const EXPORT_TABLES = [
   "alert",
 ] as const;
 export type ExportTable = (typeof EXPORT_TABLES)[number];
-
-const VIEWERS = ["bi_lead", "bi_analyst", "regional_manager", "store_manager"] as const;
 
 // ---------------------------------------------------------------------------
 // Parameters and names
@@ -379,29 +378,8 @@ async function dataStatusTable(ctx: MonitoringContext, user: ActingUser, params:
   );
 }
 
-const ALERT_FILTER: Record<string, AlertRow["kind"]> = {
-  "stok-habis": "stockout",
-  "penjualan-turun": "sales_drop",
-  "data-telat": "late_store",
-};
-const ALERT_KIND: Record<AlertRow["kind"], string> = {
-  stockout: "Stok habis",
-  sales_drop: "Penjualan turun",
-  late_store: "Data telat",
-};
-
-function alertEvent(a: AlertRow): string {
-  if (a.kind === "stockout") return `${a.productName ?? "Produk"} habis`;
-  if (a.kind === "sales_drop") {
-    return a.salesDrop ? `Penjualan -${percent(Math.abs(a.salesDrop.change))}% dari rata-rata ${a.salesDrop.weekday}` : "Penjualan turun";
-  }
-  return a.lateSince
-    ? `Tidak ada data baru sejak ${formatDateShort(a.lateSince)} ${formatTime(a.lateSince)} WIB`
-    : "Data toko belum pernah lengkap";
-}
-
 async function alertTable(ctx: MonitoringContext, user: ActingUser, params: ExportParams, now: Date) {
-  const kind = params.jenis ? ALERT_FILTER[params.jenis] : undefined;
+  const kind = params.jenis ? ALERT_FILTER_KIND[params.jenis] : undefined;
   const { rows } = await listAlerts(ctx, user, { kind, limit: Number.MAX_SAFE_INTEGER });
   return fromRows(
     `alert${kind ? `-${params.jenis}` : ""}-${await placeSlug(ctx, user, {})}-${businessDayOf(now)}`,
@@ -416,8 +394,8 @@ async function alertTable(ctx: MonitoringContext, user: ActingUser, params: Expo
     ],
     rows.map((a) => [
       a.raisedAt,
-      ALERT_KIND[a.kind],
-      alertEvent(a),
+      ALERT_KIND_LABEL[a.kind],
+      alertHeadline(a),
       a.storeName,
       a.regionName,
       a.recipients.map((r) => (r.outcome === "failed" ? `${r.name} (gagal)` : r.name)).join(", "),
@@ -439,7 +417,7 @@ export async function prepareExport(
   params: ExportParams,
   now: Date,
 ): Promise<PreparedExport> {
-  const viewer = (VIEWERS as readonly string[]).includes(user.role);
+  const viewer = VIEWER_ROLES.includes(user.role);
   if (!viewer) throw new NotFoundError();
   switch (table as ExportTable) {
     case "penjualan":

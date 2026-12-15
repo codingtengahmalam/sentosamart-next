@@ -75,7 +75,7 @@ export async function dropSalesAction(_previous: FormState, form: FormData): Pro
   simulator.scenarios.dropSales(storeCode, businessDay, 1 - percent / 100)
   refresh()
   return {
-    notice: "Penjualan toko diturunkan. Tarik penjualan pada pukul 10.00 atau sesudahnya untuk melihat alert penjualan turun.",
+    notice: "Penjualan toko diturunkan. Tarik penjualan pada pukul 10.00 atau sesudahnya untuk melihat alert penjualan turun. Tiap toko dievaluasi sekali per hari, pada tarikan pertama mulai 10.00.",
   }
 }
 
@@ -93,8 +93,7 @@ export type LateCheckState = {
 
 /** Runs the Late Store check at the Reference Time from the form (spec #1, module 4). */
 export async function checkLateStoresAction(_previous: LateCheckState, form: FormData): Promise<LateCheckState> {
-  const simulator = await adminSimulator()
-  if (!simulator) return { error: "Simulator tidak aktif." }
+  await requireRole("admin")
   const referenceTime = parseWibDateTime(textField(form, "referenceTime"))
   if (!referenceTime) return { error: "Isi waktu acuan yang valid." }
   const results = await checkLateStores(appContext(), referenceTime)
@@ -112,7 +111,7 @@ export type ReportRunState = {
 
 /**
  * "Kirim laporan jatuh tempo": runs the Scheduled Reports due on the
- * Reference Time's Business Day (spec #1, user story 66). Needs no simulator.
+ * Reference Time's Business Day (spec #1, user story 66).
  */
 export async function runDueReportsAction(_previous: ReportRunState, form: FormData): Promise<ReportRunState> {
   await requireRole("admin")

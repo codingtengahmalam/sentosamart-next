@@ -54,7 +54,7 @@ export type StockOverview = {
   currentStoreCount: number;
   latestStockPullAt: Date | null;
   /** The oldest last stock Pull among the Stores that are not current. */
-  oldestStaleStockPullAt: Date | null;
+  oldestNotCurrentStockPullAt: Date | null;
   outOfStock: { products: number; stores: number };
   expiringSoon: { batches: number; units: number; stores: number };
   stockouts: { month: string; count: number; previousMonthCount: number };
@@ -67,7 +67,7 @@ export async function stockOverview(ctx: MonitoringContext, user: ActingUser, fi
   const lastPulls = await lastStockPulls(ctx, ids);
   const times = [...lastPulls.values()].map((d) => d.getTime());
   const latest = times.length > 0 ? Math.max(...times) : null;
-  const stale = times.filter((t) => latest !== null && latest - t > CURRENT_WITHIN_MS);
+  const notCurrent = times.filter((t) => latest !== null && latest - t > CURRENT_WITHIN_MS);
   const [open, expiring] = await Promise.all([
     openStockouts(ctx, ids),
     expiringBatches(ctx, ids, businessDayOf(filter.now)),
@@ -78,9 +78,9 @@ export async function stockOverview(ctx: MonitoringContext, user: ActingUser, fi
   return {
     storeCount: live.length,
     pulledStoreCount: lastPulls.size,
-    currentStoreCount: lastPulls.size - stale.length,
+    currentStoreCount: lastPulls.size - notCurrent.length,
     latestStockPullAt: latest === null ? null : new Date(latest),
-    oldestStaleStockPullAt: stale.length > 0 ? new Date(Math.min(...stale)) : null,
+    oldestNotCurrentStockPullAt: notCurrent.length > 0 ? new Date(Math.min(...notCurrent)) : null,
     outOfStock: { products: open.length, stores: new Set(open.map((o) => o.storeId)).size },
     expiringSoon: {
       batches: expiring.length,

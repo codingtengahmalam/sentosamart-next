@@ -34,7 +34,7 @@ export function SalesDropScenarioPanel({
   return (
     <Panel
       title="Skenario: penjualan turun"
-      description="Pada hari yang dipilih, toko simulasi hanya membuat sebagian transaksinya. Tarik penjualan mulai pukul 10.00 untuk melihat alert penjualan turun ke regional manager."
+      description="Pada hari yang dipilih, toko simulasi hanya membuat sebagian transaksinya. Tarik penjualan mulai pukul 10.00 untuk melihat alert penjualan turun ke regional manager. Tiap toko dievaluasi sekali per hari, pada tarikan pertama mulai 10.00."
     >
       <form action={action} className="flex flex-col gap-4">
         <FormMessage state={state} />
