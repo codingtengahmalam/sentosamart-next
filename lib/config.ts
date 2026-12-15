@@ -1,3 +1,5 @@
+import { DEFAULT_SIMULATOR_ACCESS_TOKEN } from "@/lib/simulator/constants";
+
 /**
  * Runtime configuration from the environment (see env.example). Read at
  * request time, never at import, so one Docker image serves any environment.
@@ -13,6 +15,8 @@ export type AppConfig = {
   emailFrom: string;
   /** Turns on the simulated Store System and the control page (ADR 0002, 0005). */
   simulatorEnabled: boolean;
+  /** The access token the simulated Store Systems accept; the seeder gives it to the demo Stores. */
+  simulatorAccessToken: string;
 };
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -28,5 +32,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     resendApiKey: env.RESEND_API_KEY || undefined,
     emailFrom: env.EMAIL_FROM ?? "Monitoring Sentosa Mart <onboarding@resend.dev>",
     simulatorEnabled: env.SIMULATOR_ENABLED === "true",
+    simulatorAccessToken: env.SIMULATOR_ACCESS_TOKEN || DEFAULT_SIMULATOR_ACCESS_TOKEN,
   };
 }

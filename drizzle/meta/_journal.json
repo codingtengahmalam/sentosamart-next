@@ -29,6 +29,13 @@
       "when": 1797357205144,
       "tag": "0003_store_system_connection",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797358014972,
+      "tag": "0004_pulls_and_sale_lines",
+      "breakpoints": true
     }
   ]
 }

@@ -1,11 +1,18 @@
 import { LogOutIcon } from "lucide-react"
+import { connection } from "next/server"
 import type { ReactNode } from "react"
 import { Suspense } from "react"
 
 import { AppShell } from "@/components/shell/app-shell"
+import type { Freshness } from "@/components/shell/topbar"
 import { Button } from "@/components/ui/button"
 import { LoadingState } from "@/components/widgets/states"
+import { businessDayOf } from "@/lib/business-day"
 import { readConfig } from "@/lib/config"
+import { formatDateShort, formatTimeWib } from "@/lib/format"
+import type { ActingUser } from "@/lib/monitoring/context"
+import { lastSalesPullAt } from "@/lib/monitoring/pulls"
+import { appContext } from "@/lib/server/context"
 import { requireUser } from "@/lib/server/session"
 
 import { logoutAction } from "./actions"
@@ -20,15 +27,26 @@ function LogoutButton() {
   )
 }
 
+/** "Penjualan per 10.00 WIB": the last successful sales Pull of the Stores the user sees. */
+async function salesFreshness(user: ActingUser): Promise<Freshness> {
+  const at = await lastSalesPullAt(appContext(), user)
+  if (!at) return { label: "Belum ada data penjualan", tone: "warning" }
+  await connection()
+  const sameDay = businessDayOf(at) === businessDayOf(new Date())
+  return { label: `Penjualan per ${sameDay ? "" : `${formatDateShort(at)}, `}${formatTimeWib(at)}` }
+}
+
 /** Sidebar and topbar for the signed-in user; the session is read behind Suspense. */
 async function SignedInShell({ children }: { children: ReactNode }) {
   const user = await requireUser()
   const config = readConfig()
+  const freshness = await salesFreshness(user)
   return (
     <AppShell
       role={user.role}
       userName={user.name}
       simulatorEnabled={config.simulatorEnabled}
+      freshness={freshness}
       userAction={<LogoutButton />}
     >
       {children}

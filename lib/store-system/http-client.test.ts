@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+
+import { handleSimulatorRequest } from "@/lib/simulator/http";
+import { createSimulator } from "@/lib/simulator/simulator";
+
+import { StoreSystemError } from "./contract";
+import { httpStoreSystems } from "./http-client";
+
+// Contract test: the HTTP client reads the simulator's routes, as the app does.
+const simulator = createSimulator({ accessToken: "token-uji", scale: 0.1 });
+const BASE = "http://localhost:3000/api/sim/stores";
+
+/** Hands each request to the simulator's route handler, as Next.js would for /api/sim/stores/[...path]. */
+const http = httpStoreSystems({
+  fetch: async (input, init) => {
+    const request = new Request(input, init);
+    const path = new URL(request.url).pathname.slice("/api/sim/stores/".length).split("/");
+    return handleSimulatorRequest(simulator, request, path);
+  },
+});
+
+const asOf = new Date("2026-12-15T10:00:00Z"); // 17:00 WIB
+const window = { since: new Date("2026-12-14T17:00:00Z"), asOf };
+
+describe("The HTTP Store System client against the simulator's routes", () => {
+  it("reads the sales lines the Store System holds", async () => {
+    const store = http({ code: "JKT-01", storeSystemUrl: `${BASE}/JKT-01`, accessToken: "token-uji" });
+
+    const lines = await store.salesLines(window);
+
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines).toEqual(await simulator.storeSystem("JKT-01", "token-uji").salesLines(window));
+    expect(lines.every((l) => Date.parse(l.time) > window.since.getTime() && Date.parse(l.time) <= asOf.getTime())).toBe(true);
+  });
+
+  it("reads the daily Net Sales totals", async () => {
+    const store = http({ code: "JKT-01", storeSystemUrl: `${BASE}/JKT-01/`, accessToken: "token-uji" });
+
+    const days = await store.dailyNetSales({ from: "2026-12-13", to: "2026-12-15", asOf });
+
+    expect(days.map((d) => d.businessDay)).toEqual(["2026-12-13", "2026-12-14", "2026-12-15"]);
+    expect(days).toEqual(
+      await simulator.storeSystem("JKT-01", "token-uji").dailyNetSales({ from: "2026-12-13", to: "2026-12-15", asOf }),
+    );
+  });
+
+  it("fails with the Store System's answer when the token is wrong", async () => {
+    const store = http({ code: "JKT-01", storeSystemUrl: `${BASE}/JKT-01`, accessToken: "salah" });
+
+    const error = await store.salesLines(window).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(StoreSystemError);
+    expect(error).toMatchObject({ status: 401 });
+  });
+
+  it("fails when the Store System cannot be reached", async () => {
+    const unreachable = httpStoreSystems({
+      fetch: async () => {
+        throw new TypeError("fetch failed");
+      },
+    });
+    const store = unreachable({ code: "JKT-01", storeSystemUrl: `${BASE}/JKT-01`, accessToken: "token-uji" });
+
+    await expect(store.salesLines(window)).rejects.toThrow("Sistem toko tidak bisa dihubungi");
+  });
+});

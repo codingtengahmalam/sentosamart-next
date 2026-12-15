@@ -26,6 +26,16 @@ sign-up: the Admin creates users on `/pengguna`, and each one sets a password
 from an emailed link. Without `RESEND_API_KEY`, development prints emails
 (with their links) to the server log.
 
+### Demo data: the simulated Store System
+
+With `SIMULATOR_ENABLED=true` the app serves a simulated Store System for every
+Store at `/api/sim/stores/<code>` (ADR 0002), and the Admin gets **Kontrol
+demo** (`/kontrol`). Nothing runs on a timer (ADR 0005): pick a Reference Time
+there and press **Tarik penjualan**. A Store's first Pull brings in 90 days of
+history (about 60,000 sale lines a Store) and turns it from "Toko baru" into
+connected. The seeder points the demo Stores at `BETTER_AUTH_URL` + the
+simulator path, so seed with the same `BETTER_AUTH_URL` the app runs on.
+
 ## Tests
 
 ```bash

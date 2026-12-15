@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgEnum, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  check,
+  date,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 import { user } from "./auth-schema";
 
@@ -83,5 +93,68 @@ export const userAccess = pgTable(
       "user_access_scope_matches_role",
       sql`((${t.role} = 'regional_manager') = (${t.regionId} is not null)) and ((${t.role} = 'store_manager') = (${t.storeId} is not null))`,
     ),
+  ],
+);
+
+/** What a Pull reads from a Store System. */
+export const pullKind = pgEnum("pull_kind", ["sales", "stock", "members"]);
+
+export const pullOutcome = pgEnum("pull_outcome", ["success", "failed"]);
+
+/**
+ * One Pull of one Store, at a Reference Time, with its outcome. A Store's last
+ * successful Pull per kind is the latest Reference Time with outcome success.
+ */
+export const pulls = pgTable(
+  "pulls",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    storeId: integer()
+      .notNull()
+      .references(() => stores.id),
+    kind: pullKind().notNull(),
+    referenceTime: timestamp({ withTimezone: true }).notNull(),
+    outcome: pullOutcome().notNull(),
+    error: text(),
+    /** Records received (sale lines, stock rows or Members). */
+    recordCount: integer().notNull().default(0),
+    /** Wall-clock time the outcome was recorded (audit only; rules use the Reference Time). */
+    recordedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("pulls_store_kind_reference_time_idx").on(t.storeId, t.kind, t.referenceTime)],
+);
+
+export const saleLineType = pgEnum("sale_line_type", ["sale", "return", "void"]);
+
+/**
+ * Sale lines as the Store System reports them. Identified by Store +
+ * transaction number + line number, so re-pulling a window is idempotent.
+ * Net Sales is the sum of `net_amount` (returns and voids are negative).
+ */
+export const saleLines = pgTable(
+  "sale_lines",
+  {
+    storeId: integer()
+      .notNull()
+      .references(() => stores.id),
+    transactionNo: text().notNull(),
+    lineNo: integer().notNull(),
+    soldAt: timestamp({ withTimezone: true }).notNull(),
+    /** The WIB Business Day of `sold_at` (ADR 0003). */
+    businessDay: date().notNull(),
+    type: saleLineType().notNull(),
+    productId: integer()
+      .notNull()
+      .references(() => products.id),
+    quantity: integer().notNull(),
+    /** Rupiah including PPN, after discounts. */
+    netAmount: integer().notNull(),
+    memberCardNo: text(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.storeId, t.transactionNo, t.lineNo] }),
+    index("sale_lines_store_day_idx").on(t.storeId, t.businessDay),
+    index("sale_lines_day_idx").on(t.businessDay),
+    index("sale_lines_member_card_idx").on(t.memberCardNo),
   ],
 );
