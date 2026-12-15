@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { connection } from "next/server"
+import Link from "next/link"
 import { Suspense } from "react"
 
 import { RecentAlertsPanel } from "@/components/alerts/alert-parts"
@@ -17,6 +18,7 @@ import {
   TopProductsPanel,
   TopStoresPanel,
 } from "@/components/sales/sales-panels"
+import { buttonVariants } from "@/components/ui/button"
 import { KpiCard } from "@/components/widgets/kpi-card"
 import { PageHeader } from "@/components/widgets/page-header"
 import { Panel, PanelLink } from "@/components/widgets/panel"
@@ -24,7 +26,7 @@ import { SegmentedControl } from "@/components/widgets/segmented-control"
 import { ExportButton } from "@/components/widgets/export-button"
 import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
-import { timeOfBusinessDay } from "@/lib/business-day"
+import { businessDayOf, timeOfBusinessDay } from "@/lib/business-day"
 import { formatDateLong, formatNumber, formatPercent, formatRupiahShort, weekdayName } from "@/lib/format"
 import { listAlerts, salesDropsToday } from "@/lib/monitoring/alert-history"
 import type { ActingUser } from "@/lib/monitoring/context"
@@ -62,11 +64,29 @@ function NoSalesYet() {
   )
 }
 
+/** "Buat laporan PDF": the Laporan builder, pre-filled with this view's scope and period. */
+function ReportLink({ params }: { params: Record<string, string | number> }) {
+  const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]))
+  return (
+    <Link href={`/laporan?${query.toString()}`} className={buttonVariants()}>
+      Buat laporan PDF
+    </Link>
+  )
+}
+
 async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter: SalesFilter }) {
   const ctx = appContext()
   const [store] = await listVisibleStores(ctx, user)
   const header = (
-    <PageHeader title={store.name} description={`${store.regionName} · ${formatDateLong(filter.now)}`} />
+    <PageHeader
+      title={store.name}
+      description={`${store.regionName} · ${formatDateLong(filter.now)}`}
+      actions={
+        <ReportLink
+          params={{ cakupan: "toko", toko: store.id, dari: businessDayOf(filter.now), sampai: businessDayOf(filter.now) }}
+        />
+      }
+    />
   )
   if (store.status === "not_connected") {
     return (
@@ -191,11 +211,20 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
         title={regional ? `Ringkasan ${regions[0]?.name ?? ""}` : `Ringkasan ${periodTitle}`}
         description={`${formatDateLong(now)} · ${regional ? "" : `${summary.regionCount} wilayah, `}${summary.storeCount} toko`}
         actions={
-          <SegmentedControl
-            label="Periode"
-            value={period.choice}
-            options={PERIODS.map((p) => ({ value: p, label: PERIOD_LABELS[p], href: hrefWith("/ringkasan", { choice: p }) }))}
-          />
+          <>
+            <SegmentedControl
+              label="Periode"
+              value={period.choice}
+              options={PERIODS.map((p) => ({ value: p, label: PERIOD_LABELS[p], href: hrefWith("/ringkasan", { choice: p }) }))}
+            />
+            <ReportLink
+              params={{
+                ...(regional && regions[0] ? { cakupan: "wilayah", wilayah: regions[0].id } : { cakupan: "semua" }),
+                dari: summary.period.from,
+                sampai: summary.period.to,
+              }}
+            />
+          </>
         }
       />
       <ActionPanel

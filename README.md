@@ -62,6 +62,21 @@ emails the Region's Regional Managers once that day, shows the blue callout
 on Ringkasan, and lists the Alert on the **Alert** page, which every role
 except the Admin sees for its own scope. **Pulihkan** clears the scenario.
 
+### PDF Reports
+
+**Laporan** builds a PDF Report for all Stores, one Region or one Store of
+the user's scope, over at most 3 months; Ringkasan's **Buat laporan PDF**
+opens it pre-filled. The server has Chromium (Playwright) print the internal
+page `/internal/report-print`, which opens only with a short-lived signed
+token, at most 2 pages at a time. Chromium must be installed once:
+
+```bash
+bunx playwright-core install --only-shell chromium
+```
+
+or point `CHROMIUM_EXECUTABLE_PATH` at an existing one. The test suite's PDF
+smoke test needs it too.
+
 ### Exports
 
 Every data table has **Ekspor Excel/CSV**. The file holds the rows the page
