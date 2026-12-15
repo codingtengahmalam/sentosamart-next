@@ -36,6 +36,13 @@ history (about 60,000 sale lines a Store) and turns it from "Toko baru" into
 connected. The seeder points the demo Stores at `BETTER_AUTH_URL` + the
 simulator path, so seed with the same `BETTER_AUTH_URL` the app runs on.
 
+**Tarik stok** reads each Store's stock per Batch. The simulator derives it
+from its own sales and restocks each product on its own delivery cycle.
+Under **Skenario: produk habis** you can empty one product at a Store. The
+next stock Pull opens a Stockout and emails the Regional Managers of that
+Region; **Isi ulang stok** clears the scenario, and the next Pull closes the
+Stockout. Scenarios live in the server's memory and reset on restart.
+
 ## Tests
 
 ```bash

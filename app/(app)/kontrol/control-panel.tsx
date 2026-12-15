@@ -24,9 +24,16 @@ const OUTCOME = {
   skipped: { tone: "neutral", label: "Dilewati" },
 } as const
 
-function note(result: StorePullResult) {
+type Kind = "sales" | "stock"
+
+const KIND_LABEL: Record<Kind, string> = { sales: "penjualan", stock: "stok" }
+
+function note(kind: Kind, result: StorePullResult) {
   if (result.error) return <span className={result.outcome === "failed" ? "text-negative" : undefined}>{result.error}</span>
-  const parts = [result.firstPull ? "Riwayat 90 hari" : "Data baru sejak tarikan terakhir"]
+  const parts =
+    kind === "sales"
+      ? [result.firstPull ? "Riwayat 90 hari" : "Data baru sejak tarikan terakhir"]
+      : [result.stockoutsOpened ? `${result.stockoutsOpened} stockout baru` : "Tidak ada stockout baru"]
   if (result.becameConnected) parts.push("toko kini terhubung, wilayah terkunci")
   return parts.join(" · ")
 }
@@ -42,17 +49,19 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
   const [target, setTarget] = useState("all")
   const [running, setRunning] = useState<Running | null>(null)
   const [results, setResults] = useState<StorePullResult[]>([])
+  const [kind, setKind] = useState<Kind>("sales")
   const [error, setError] = useState<string | null>(null)
 
-  async function pullSales() {
+  async function pull(next: Kind) {
+    setKind(next)
     setResults([])
     setError(null)
     setRunning({ storeCode: "", storeName: "", index: 0, total: 0 })
     try {
-      const response = await fetch("/api/kontrol/tarik-penjualan", {
+      const response = await fetch("/api/kontrol/tarik", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ referenceTime, storeId: target }),
+        body: JSON.stringify({ kind: next, referenceTime, storeId: target }),
       })
       if (!response.ok || !response.body) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null
@@ -86,7 +95,10 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
   const failed = results.filter((r) => r.outcome === "failed").length
 
   return (
-    <Panel title="Tarik penjualan" description="Toko yang belum pernah ditarik membawa riwayat 90 hari pada tarikan pertamanya.">
+    <Panel
+      title="Tarik data toko"
+      description="Tarikan penjualan pertama sebuah toko membawa riwayat 90 hari. Tarikan stok membaca stok per batch saat waktu acuan."
+    >
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="reference-time">Waktu acuan (WIB)</Label>
@@ -114,15 +126,20 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
             ...stores.map((s) => ({ value: String(s.id), label: `${s.name} (${s.code})` })),
           ]}
         />
-        <Button type="button" onClick={pullSales} disabled={running !== null || !referenceTime}>
-          {running ? "Menarik…" : "Tarik penjualan"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={() => pull("sales")} disabled={running !== null || !referenceTime}>
+            {running && kind === "sales" ? "Menarik…" : "Tarik penjualan"}
+          </Button>
+          <Button type="button" onClick={() => pull("stock")} disabled={running !== null || !referenceTime}>
+            {running && kind === "stock" ? "Menarik…" : "Tarik stok"}
+          </Button>
+        </div>
       </div>
 
       {running && running.total > 0 && (
         <div role="status" className="flex flex-col gap-2 rounded-lg bg-page px-3.5 py-3">
           <span className="font-semibold">
-            Menarik {running.storeName} ({running.index + 1} dari {running.total} toko)
+            Menarik {KIND_LABEL[kind]} {running.storeName} ({running.index + 1} dari {running.total} toko)
           </span>
           {running.daysTotal ? (
             <>
@@ -146,7 +163,11 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
       {!running && results.length > 0 && (
         <InlineBanner
           tone={failed ? "warning" : "positive"}
-          title={failed ? `${failed} dari ${results.length} toko gagal ditarik` : `${results.length} toko berhasil ditarik`}
+          title={
+            failed
+              ? `${failed} dari ${results.length} toko gagal ditarik (${KIND_LABEL[kind]})`
+              : `${results.length} toko berhasil ditarik (${KIND_LABEL[kind]})`
+          }
         />
       )}
 
@@ -163,7 +184,7 @@ export function ControlPanel({ defaultReferenceTime, stores }: { defaultReferenc
               cell: (r) => <StatusPill tone={OUTCOME[r.outcome].tone}>{OUTCOME[r.outcome].label}</StatusPill>,
             },
             { key: "lines", header: "Baris", align: "right", cell: (r) => formatNumber(r.recordCount) },
-            { key: "note", header: "Keterangan", cell: note },
+            { key: "note", header: "Keterangan", cell: (r) => note(kind, r) },
           ]}
         />
       )}
