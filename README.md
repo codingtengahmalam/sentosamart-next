@@ -43,6 +43,11 @@ next stock Pull opens a Stockout and emails the Regional Managers of that
 Region; **Isi ulang stok** clears the scenario, and the next Pull closes the
 Stockout. Scenarios live in the server's memory and reset on restart.
 
+**Tarik member** reads each Store's Members: about 2,000 across the demo
+Stores, joining a few days apart since 2024. Some stop shopping after a while
+(Inactive Members), and a few Member Sales happen away from the Home Store.
+The Member card page shows New, Active and Inactive Members per Home Store.
+
 ## Tests
 
 ```bash

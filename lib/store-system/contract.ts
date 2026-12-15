@@ -8,6 +8,7 @@
  * - `GET /sales?since=<ISO>&until=<ISO>&asOf=<ISO>` → `{ lines: SaleLine[] }`
  * - `GET /sales/daily?from=<YYYY-MM-DD>&to=<YYYY-MM-DD>&asOf=<ISO>` → `{ days: DailyNetSales[] }`
  * - `GET /stock?asOf=<ISO>` → `{ batches: StockBatch[] }`
+ * - `GET /members?since=<ISO>&asOf=<ISO>` → `{ members: Member[] }` (`since` left out for every Member)
  */
 
 export type SaleLineType = "sale" | "return" | "void";
@@ -42,6 +43,19 @@ export type StockBatch = {
   expiryDate: string;
 };
 
+/**
+ * A Member registered at this Store (their Home Store). A Member's last
+ * purchase is not sent: monitoring derives it from Member Sales at any Store.
+ */
+export type Member = {
+  cardNo: string;
+  name: string;
+  phone: string;
+  /** `YYYY-MM-DD`. */
+  joinDate: string;
+  homeStoreCode: string;
+};
+
 export type SalesWindow = {
   /** Lines strictly after this instant. */
   since: Date;
@@ -59,6 +73,8 @@ export interface StoreSystem {
   dailyNetSales(range: { from: string; to: string; asOf: Date }): Promise<DailyNetSales[]>;
   /** Stock per Batch as of `asOf`. */
   stockBatches(at: { asOf: Date }): Promise<StockBatch[]>;
+  /** Members added or changed after `since`, or every Member when `since` is null. */
+  members(window: { since: Date | null; asOf: Date }): Promise<Member[]>;
 }
 
 /** How monitoring reaches one Store's Store System. */

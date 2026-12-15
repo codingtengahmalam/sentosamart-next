@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { connection } from "next/server"
 import { Suspense } from "react"
 
+import { MemberSummaryPanel } from "@/components/members/member-panels"
 import { StockActionPanel } from "@/components/stock/stock-callouts"
 import { ExpiringTable, OutOfStockTable } from "@/components/stock/stock-tables"
 import {
@@ -23,6 +24,7 @@ import { StatusPill } from "@/components/widgets/status-pill"
 import { timeOfBusinessDay } from "@/lib/business-day"
 import { formatDateLong, formatNumber, formatPercent, formatRupiahShort, weekdayName } from "@/lib/format"
 import type { ActingUser } from "@/lib/monitoring/context"
+import { memberShare, membersByHomeStore } from "@/lib/monitoring/members"
 import {
   salesByCategory,
   salesByHour,
@@ -131,7 +133,7 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
   const filter: SalesFilter = { period, now }
   const ctx = appContext()
   const regional = user.scope.kind === "region"
-  const [summary, hours, categories, regions, stores, products, stock, outOfStock] = await Promise.all([
+  const [summary, hours, categories, regions, stores, products, stock, outOfStock, members] = await Promise.all([
     salesSummary(ctx, user, filter),
     salesByHour(ctx, user, filter),
     salesByCategory(ctx, user, filter),
@@ -140,7 +142,9 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
     salesByProduct(ctx, user, filter, { limit: 5 }),
     stockOverview(ctx, user, { now }),
     listOutOfStock(ctx, user, { now }, { limit: 5 }),
+    membersByHomeStore(ctx, user, { now }),
   ])
+  const share = await memberShare(ctx, user, { range: summary.period })
   const isToday = period.choice === "hari-ini"
   const periodTitle = TITLE[period.choice as keyof typeof TITLE]
   const weekday = weekdayName(now)
@@ -199,14 +203,22 @@ async function SummaryContent({ searchParams }: { searchParams: PageProps<"/ring
               >
                 <OutOfStockTable rows={outOfStock} now={now} variant="compact" />
               </Panel>
-              <TopProductsPanel title={`Produk terlaris ${periodTitle}`} products={products} />
+              <MemberSummaryPanel share={share} totals={members.totals} byStore={regional} />
             </div>
           </div>
-          <TopStoresPanel
-            title={`Toko terlaris ${periodTitle}`}
-            comparisonHeader={comparisonHeader}
-            stores={stores.filter((s) => s.status === "connected").slice(0, 5)}
-          />
+          <div className="flex flex-wrap items-start gap-3">
+            <TopStoresPanel
+              className="flex-[3_1_480px]"
+              title={`Toko terlaris ${periodTitle}`}
+              comparisonHeader={comparisonHeader}
+              stores={stores.filter((s) => s.status === "connected").slice(0, 5)}
+            />
+            <TopProductsPanel
+              className="flex-[2_1_340px]"
+              title={`Produk terlaris ${periodTitle}`}
+              products={products}
+            />
+          </div>
         </>
       )}
     </>

@@ -1,6 +1,7 @@
 import {
   StoreSystemError,
   type DailyNetSales,
+  type Member,
   type SaleLine,
   type StockBatch,
   type StoreSystem,
@@ -65,6 +66,13 @@ export function httpStoreSystems(options: { fetch?: Fetch; timeoutMs?: number } 
         const body = await get<{ batches: StockBatch[] }>("/stock", { asOf: asOf.toISOString() });
         if (!Array.isArray(body?.batches)) throw new StoreSystemError("Jawaban stok tidak sesuai kontrak");
         return body.batches;
+      },
+      async members({ since, asOf }) {
+        const params: Record<string, string> = { asOf: asOf.toISOString() };
+        if (since) params.since = since.toISOString();
+        const body = await get<{ members: Member[] }>("/members", params);
+        if (!Array.isArray(body?.members)) throw new StoreSystemError("Jawaban member tidak sesuai kontrak");
+        return body.members;
       },
     };
   };

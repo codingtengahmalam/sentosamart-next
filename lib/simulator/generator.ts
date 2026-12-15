@@ -13,7 +13,8 @@ import {
 import { demoCatalog } from "@/lib/monitoring/seed-catalog";
 import type { SaleLine } from "@/lib/store-system/contract";
 
-import { createRandom, hashSeed, shuffled } from "./random";
+import { otherStoreCode, shoppersOn, VISITING_SHARE } from "./members";
+import { createRandom, hashSeed, shuffled, type Random } from "./random";
 
 /** Share of each opening hour (07:00–21:59 WIB) in a day's transactions: a morning bump and an evening peak. */
 const HOURLY_CURVE = [3, 4, 5, 6, 7, 8, 7, 6, 6, 7, 9, 11, 10, 7, 4] as const;
@@ -41,8 +42,6 @@ export type StoreProfile = {
   baseTransactions: number;
   /** About 150 of the 200 catalog products. */
   carriedProductCodes: string[];
-  /** Card numbers of the Members registered at this Store (Home Store). */
-  homeMemberCards: string[];
 };
 
 const catalog = demoCatalog();
@@ -51,11 +50,6 @@ const catalog = demoCatalog();
 export function productPrice(productCode: string): number {
   const random = createRandom(hashSeed(`price|${productCode}`));
   return Math.round((2_500 + random.next() ** 2 * 92_500) / 500) * 500;
-}
-
-/** About 220 Members per Store (≈ 2,000 across 9 Stores). */
-export function memberCardNo(storeCode: string, index: number): string {
-  return `88${String(hashSeed(`card|${storeCode}`) % 10_000).padStart(4, "0")}${String(index + 1).padStart(6, "0")}`;
 }
 
 export function storeProfile(code: string): StoreProfile {
@@ -68,13 +62,7 @@ export function storeProfile(code: string): StoreProfile {
   )
     .slice(0, carriedCount)
     .sort();
-  const memberCount = random.int(200, 245);
-  return {
-    code,
-    baseTransactions,
-    carriedProductCodes,
-    homeMemberCards: Array.from({ length: memberCount }, (_, i) => memberCardNo(code, i)),
-  };
+  return { code, baseTransactions, carriedProductCodes };
 }
 
 const profiles = new Map<string, StoreProfile>();
@@ -85,6 +73,19 @@ export function cachedProfile(code: string): StoreProfile {
     profiles.set(code, profile);
   }
   return profile;
+}
+
+/**
+ * The card of a Member shopping in a transaction: usually one of the Store's
+ * own Members, sometimes a Member of another Store. Null before any Member
+ * could shop. The visit draw has its own seed so it leaves the day's stream alone.
+ */
+function memberOf(storeCode: string, day: BusinessDay, transactionNo: string, random: Random): string | null {
+  const pick = random.next();
+  const visit = createRandom(hashSeed(`visit|${transactionNo}`));
+  const homeStore = visit.chance(VISITING_SHARE) ? (otherStoreCode(storeCode, visit) ?? storeCode) : storeCode;
+  const shoppers = shoppersOn(homeStore, day);
+  return shoppers.length === 0 ? null : shoppers[Math.floor(pick * shoppers.length)].cardNo;
 }
 
 /**
@@ -112,9 +113,7 @@ export function salesOfDay(storeCode: string, day: BusinessDay, options: Generat
   times.forEach((time, index) => {
     const transactionNo = `${storeCode}-${compactDay}-${String(index + 1).padStart(4, "0")}`;
     const iso = new Date(time).toISOString();
-    const memberCardNo = random.chance(MEMBER_SHARE)
-      ? profile.homeMemberCards[random.int(0, profile.homeMemberCards.length - 1)]
-      : null;
+    const memberCardNo = random.chance(MEMBER_SHARE) ? memberOf(storeCode, day, transactionNo, random) : null;
     const pickProduct = () => profile.carriedProductCodes[random.int(0, profile.carriedProductCodes.length - 1)];
 
     if (random.chance(RETURN_SHARE)) {

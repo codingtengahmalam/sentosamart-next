@@ -9,6 +9,7 @@ import {
 } from "@/lib/business-day";
 import {
   carriedProducts,
+  members,
   products,
   pulls,
   saleLines,
@@ -17,7 +18,7 @@ import {
   stockouts,
   stores,
 } from "@/lib/db/schema";
-import { StoreSystemError, type SaleLine, type StockBatch } from "@/lib/store-system/contract";
+import { StoreSystemError, type Member, type SaleLine, type StockBatch } from "@/lib/store-system/contract";
 
 import { recordAlert } from "./alerts";
 
@@ -447,6 +448,91 @@ export async function pullStock(
   return eachStore(ctx, target, options, (store) => pullStockOfStore(ctx, store, referenceTime, productIds));
 }
 
+function isMember(value: unknown): value is Member {
+  const m = value as Member;
+  return (
+    typeof m?.cardNo === "string" &&
+    m.cardNo.length > 0 &&
+    typeof m.name === "string" &&
+    typeof m.phone === "string" &&
+    typeof m.joinDate === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(m.joinDate) &&
+    typeof m.homeStoreCode === "string"
+  );
+}
+
+async function pullMembersOfStore(
+  ctx: MonitoringContext,
+  store: PulledStore,
+  referenceTime: ReferenceTime,
+  storeIds: Map<string, number>,
+): Promise<StorePullResult> {
+  const last = await lastSuccessfulPull(ctx, store.id, "members");
+  if (last && referenceTime < last) {
+    return skipped(store, "Waktu acuan lebih awal dari tarikan member terakhir toko ini");
+  }
+  const base = { storeId: store.id, storeCode: store.code, storeName: store.name, firstPull: last === null };
+
+  let recordCount = 0;
+  try {
+    const received: unknown = await ctx.storeSystems(store).members({ since: last, asOf: referenceTime });
+    if (!Array.isArray(received)) throw new StoreSystemError("Data member tidak sesuai kontrak");
+    recordCount = received.length;
+    const rows = received.map((m) => {
+      if (!isMember(m)) throw new StoreSystemError("Data member tidak sesuai kontrak");
+      const homeStoreId = storeIds.get(m.homeStoreCode);
+      if (homeStoreId === undefined) throw new StoreSystemError(`Kode toko tidak dikenal: ${m.homeStoreCode}`);
+      return { cardNo: m.cardNo, name: m.name, phone: m.phone, joinDate: m.joinDate, homeStoreId, pulledAt: referenceTime };
+    });
+    // A card number sent twice keeps its last record.
+    const unique = [...new Map(rows.map((r) => [r.cardNo, r])).values()];
+    const becameConnected = await ctx.db.transaction(async (tx) => {
+      for (let i = 0; i < unique.length; i += INSERT_BATCH) {
+        await tx
+          .insert(members)
+          .values(unique.slice(i, i + INSERT_BATCH))
+          .onConflictDoUpdate({
+            target: members.cardNo,
+            set: {
+              name: sql`excluded.name`,
+              phone: sql`excluded.phone`,
+              joinDate: sql`excluded.join_date`,
+              homeStoreId: sql`excluded.home_store_id`,
+              pulledAt: sql`excluded.pulled_at`,
+            },
+          });
+      }
+      await tx.insert(pulls).values({ storeId: store.id, kind: "members", referenceTime, outcome: "success", recordCount });
+      const connected = await tx
+        .update(stores)
+        .set({ status: "connected", connectedAt: referenceTime })
+        .where(and(eq(stores.id, store.id), eq(stores.status, "not_connected")))
+        .returning({ id: stores.id });
+      return connected.length > 0;
+    });
+    return { ...base, outcome: "success", recordCount, error: null, becameConnected };
+  } catch (error) {
+    const message = await recordFailure(ctx, store, "members", referenceTime, error, recordCount);
+    return { ...base, outcome: "failed", recordCount, error: message, becameConnected: false };
+  }
+}
+
+/**
+ * Pulls Members from one Store or every active Store at a Reference Time: all
+ * of them the first time, then those added or changed since the Store's last
+ * successful Member Pull. Members are kept by card number.
+ */
+export async function pullMembers(
+  ctx: MonitoringContext,
+  target: PullTarget,
+  referenceTime: ReferenceTime,
+  options: PullOptions = {},
+): Promise<StorePullResult[]> {
+  const codes = await ctx.db.select({ id: stores.id, code: stores.code }).from(stores);
+  const storeIds = new Map(codes.map((s) => [s.code, s.id]));
+  return eachStore(ctx, target, options, (store) => pullMembersOfStore(ctx, store, referenceTime, storeIds));
+}
+
 export type SalesAccuracy = {
   days: { businessDay: BusinessDay; ours: number; storeSystem: number; match: number }[];
   /** The worst day's match (1 = identical); 1 when there are no days. */
@@ -548,12 +634,17 @@ export async function listPullStatus(ctx: MonitoringContext, user: ActingUser): 
   });
 }
 
-/** Reference Time of the latest successful sales Pull among the Stores the user may see. */
-export async function lastSalesPullAt(ctx: MonitoringContext, user: ActingUser): Promise<Date | null> {
+/** Reference Time of the latest successful Pull of a kind among the Stores the user may see. */
+export async function lastPullAt(ctx: MonitoringContext, user: ActingUser, kind: PullKind): Promise<Date | null> {
   const [row] = await ctx.db
     .select({ at: max(pulls.referenceTime) })
     .from(pulls)
     .innerJoin(stores, eq(stores.id, pulls.storeId))
-    .where(and(eq(pulls.kind, "sales"), eq(pulls.outcome, "success"), storeScopeCondition(user.scope)));
+    .where(and(eq(pulls.kind, kind), eq(pulls.outcome, "success"), storeScopeCondition(user.scope)));
   return row?.at ?? null;
+}
+
+/** Reference Time of the latest successful sales Pull among the Stores the user may see. */
+export function lastSalesPullAt(ctx: MonitoringContext, user: ActingUser): Promise<Date | null> {
+  return lastPullAt(ctx, user, "sales");
 }

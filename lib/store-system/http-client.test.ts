@@ -54,6 +54,20 @@ describe("The HTTP Store System client against the simulator's routes", () => {
     expect(batches.every((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.expiryDate) && Number.isInteger(b.quantity))).toBe(true);
   });
 
+  it("reads every Member, then only the Members added or changed since a moment", async () => {
+    const store = http({ code: "JKT-01", storeSystemUrl: `${BASE}/JKT-01`, accessToken: "token-uji" });
+    const direct = simulator.storeSystem("JKT-01", "token-uji");
+
+    const all = await store.members({ since: null, asOf });
+    const recent = await store.members({ since: new Date("2026-11-01T00:00:00Z"), asOf });
+
+    expect(all.length).toBeGreaterThan(150);
+    expect(all).toEqual(await direct.members({ since: null, asOf }));
+    expect(recent.length).toBeGreaterThan(0);
+    expect(recent.length).toBeLessThan(all.length);
+    expect(recent).toEqual(await direct.members({ since: new Date("2026-11-01T00:00:00Z"), asOf }));
+  });
+
   it("fails with the Store System's answer when the token is wrong", async () => {
     const store = http({ code: "JKT-01", storeSystemUrl: `${BASE}/JKT-01`, accessToken: "salah" });
 

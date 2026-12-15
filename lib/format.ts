@@ -163,3 +163,10 @@ export function formatBusinessDay(day: string): string {
   const [year, month, date] = day.split("-").map(Number)
   return `${date} ${MONTHS_SHORT[month - 1]} ${year}`
 }
+
+/** `0812 4471 2093`: a phone number's digits in groups of four. */
+export function formatPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "")
+  if (digits.length < 8) return phone
+  return digits.replace(/(\d{4})(?=\d)/g, "$1 ")
+}
