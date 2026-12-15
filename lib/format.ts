@@ -170,3 +170,19 @@ export function formatPhone(phone: string): string {
   if (digits.length < 8) return phone
   return digits.replace(/(\d{4})(?=\d)/g, "$1 ")
 }
+
+/**
+ * A range of Business Days: `1 sampai 12 Desember 2026`,
+ * `15 November sampai 12 Desember 2026`, or with `short` months and no
+ * year, `19 sampai 30 Nov`.
+ */
+export function formatDayRange(from: string, to: string, options: { short?: boolean } = {}): string {
+  const [fy, fm, fd] = from.split("-").map(Number)
+  const [ty, tm, td] = to.split("-").map(Number)
+  const months = options.short ? MONTHS_SHORT : MONTHS
+  const end = options.short ? `${td} ${months[tm - 1]}` : `${td} ${months[tm - 1]} ${ty}`
+  if (from === to) return end
+  if (fy === ty && fm === tm) return `${fd} sampai ${end}`
+  if (fy === ty || options.short) return `${fd} ${months[fm - 1]} sampai ${end}`
+  return `${fd} ${months[fm - 1]} ${fy} sampai ${end}`
+}

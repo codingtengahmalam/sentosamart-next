@@ -50,6 +50,40 @@ function membersWithActivity(stores: VisibleStore[], now: Date, today: BusinessD
   `;
 }
 
+type CountRow = { home_store_id: number; new: string; active: string; inactive: string };
+
+async function countsByHomeStore(ctx: MonitoringContext, stores: VisibleStore[], now: Date) {
+  const today = businessDayOf(now);
+  const result = await ctx.db.execute<CountRow>(sql`
+    with m as (${membersWithActivity(stores, now, today)})
+    select home_store_id,
+      count(*) filter (where join_date >= ${today}::date - ${NEW_MEMBER_DAYS}::int) as new,
+      count(*) filter (where join_date < ${today}::date - ${NEW_MEMBER_DAYS}::int
+        and last_activity >= ${today}::date - ${ACTIVE_MEMBER_DAYS}::int) as active,
+      count(*) filter (where last_activity < ${today}::date - ${ACTIVE_MEMBER_DAYS}::int) as inactive
+    from m
+    group by home_store_id
+  `);
+  return new Map(result.rows.map((r) => [Number(r.home_store_id), r]));
+}
+
+/**
+ * New, Active and Inactive Members whose Home Store is one of `stores`, as
+ * they stood at `now` (the Report counts them at the end of its range). The
+ * caller has already applied the user's scope.
+ */
+export async function memberCountsAt(ctx: MonitoringContext, stores: VisibleStore[], now: Date): Promise<MemberCounts> {
+  const totals: MemberCounts = { newMembers: 0, active: 0, inactive: 0, total: 0 };
+  if (stores.length === 0) return totals;
+  for (const r of (await countsByHomeStore(ctx, stores, now)).values()) {
+    totals.newMembers += Number(r.new);
+    totals.active += Number(r.active);
+    totals.inactive += Number(r.inactive);
+  }
+  totals.total = totals.newMembers + totals.active + totals.inactive;
+  return totals;
+}
+
 /**
  * New, Active and Inactive Members per Home Store (glossary): New Members,
  * who joined within the last 30 days, are counted apart; of the others,
@@ -64,18 +98,7 @@ export async function membersByHomeStore(
   const live = await liveStoresIn(ctx, user, filter);
   const totals: MemberCounts = { newMembers: 0, active: 0, inactive: 0, total: 0 };
   if (live.length === 0) return { rows: [], totals };
-  const today = businessDayOf(filter.now);
-  const result = await ctx.db.execute<{ home_store_id: number; new: string; active: string; inactive: string }>(sql`
-    with m as (${membersWithActivity(live, filter.now, today)})
-    select home_store_id,
-      count(*) filter (where join_date >= ${today}::date - ${NEW_MEMBER_DAYS}::int) as new,
-      count(*) filter (where join_date < ${today}::date - ${NEW_MEMBER_DAYS}::int
-        and last_activity >= ${today}::date - ${ACTIVE_MEMBER_DAYS}::int) as active,
-      count(*) filter (where last_activity < ${today}::date - ${ACTIVE_MEMBER_DAYS}::int) as inactive
-    from m
-    group by home_store_id
-  `);
-  const byStore = new Map(result.rows.map((r) => [Number(r.home_store_id), r]));
+  const byStore = await countsByHomeStore(ctx, live, filter.now);
   const rows = [...live]
     .sort((a, b) => a.code.localeCompare(b.code))
     .map((store) => {

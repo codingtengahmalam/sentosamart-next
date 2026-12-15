@@ -116,6 +116,16 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   the Inactive Member list streams from a cursor. Paged or capped lists export
   every matching row. `lib/exports/write.ts` turns it into a CSV or `.xlsx`
   stream; `app/api/ekspor/[tabel]` serves it.
+- `reports.ts` — the Report-data builder (spec #1, user stories 62–63) for all
+  Stores, one Region or one Store over at most 3 months: Net Sales against the
+  previous period of the same length, per Region (or per Store), the 10 best
+  products and the 10 slowest of those carried in the range (in stock on a
+  stock Pull in it or entering it, or sold in it; zero sellers included, ties
+  by code), Stockouts started in the range, today's Expiring Soon products,
+  Members at the range's end, Member Share, and Stores whose Late Periods
+  overlap the range. Deactivated Stores keep their history here.
+  `reportData` checks the user's scope; `buildReportData` serves the signed
+  print page and Scheduled Report runs.
 - `cursor.ts` — `cursorRows`: a query's rows in batches from a server-side
   cursor, so a large export never sits in memory whole.
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
