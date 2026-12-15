@@ -15,7 +15,14 @@ import type { ProductCategory } from "./catalog";
 import type { ActingUser, MonitoringContext } from "./context";
 import { lateDays } from "./late";
 import type { StoreStatus } from "./locations";
-import { liveStoresIn, listVisibleStores, requireVisibleStore, type VisibleStore } from "./scope";
+import { NotFoundError } from "./errors";
+import {
+  liveStoresIn,
+  listVisibleStores,
+  requireVisibleRegion,
+  requireVisibleStore,
+  type VisibleStore,
+} from "./scope";
 
 const DAY_MS = 86_400_000;
 /** The weekday baseline: this many same weekdays… */
@@ -611,4 +618,35 @@ export async function firstSalesDay(ctx: MonitoringContext, user: ActingUser): P
   const stores = await listVisibleStores(ctx, user, { statuses: ["connected", "not_connected"] });
   const days = [...(await firstSaleDays(ctx, stores.map((s) => s.id))).values()].sort();
   return days[0] ?? null;
+}
+
+/** Where the Penjualan drill-down stands: all Regions, one Region's Stores, or one Store's products. */
+export type SalesLevel =
+  | { kind: "regions" }
+  | { kind: "stores"; region: { id: number; name: string } }
+  | { kind: "products"; region: { id: number; name: string }; store: { id: number; name: string } };
+
+/**
+ * The drill-down level for an asked Region or Store, resolved against the
+ * user's scope, which also sets the starting level: a Regional Manager starts
+ * at their Region's Stores, a Store Manager at their Store's products. A
+ * Region or Store outside the scope, a Deactivated Store, or a Store outside
+ * the asked Region is not found; a Store Manager may not ask for a Region.
+ */
+export async function resolveSalesLevel(
+  ctx: MonitoringContext,
+  user: ActingUser,
+  asked: { regionId?: number; storeId?: number },
+): Promise<SalesLevel> {
+  const scope = user.scope;
+  const storeId = asked.storeId ?? (scope.kind === "store" ? scope.storeId : undefined);
+  const regionId = asked.regionId ?? (scope.kind === "region" ? scope.regionId : undefined);
+  const region = asked.regionId !== undefined ? await requireVisibleRegion(ctx, user, asked.regionId) : undefined;
+  if (storeId !== undefined) {
+    const store = await requireVisibleStore(ctx, user, storeId);
+    if (store.status === "deactivated" || (region && region.id !== store.regionId)) throw new NotFoundError();
+    return { kind: "products", region: { id: store.regionId, name: store.regionName }, store };
+  }
+  if (regionId !== undefined) return { kind: "stores", region: region ?? (await requireVisibleRegion(ctx, user, regionId)) };
+  return { kind: "regions" };
 }

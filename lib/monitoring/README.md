@@ -110,6 +110,14 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   and Pulih after; Sales Drop Alerts have none), `countAlertsNeedingAttention`
   (the sidebar badge: active Alerts plus today's Sales Drops) and
   `salesDropsToday` (the blue callout).
+- `exports.ts` — the Excel/CSV export of each table (`prepareExport`): the same
+  scoped read as the page, as columns with a type (text, integer, rupiah,
+  percent, date, datetime) and row batches. Aggregate tables come in one batch;
+  the Inactive Member list streams from a cursor. Paged or capped lists export
+  every matching row. `lib/exports/write.ts` turns it into a CSV or `.xlsx`
+  stream; `app/api/ekspor/[tabel]` serves it.
+- `cursor.ts` — `cursorRows`: a query's rows in batches from a server-side
+  cursor, so a large export never sits in memory whole.
 - `seed.ts`, `seed-catalog.ts` — demo seeder (idempotent): locations, catalog, one
   user per role. Tests reuse it as a fixture.
 

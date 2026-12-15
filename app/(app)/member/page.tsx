@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/widgets/page-header"
 import { Panel } from "@/components/widgets/panel"
 import { SearchInput } from "@/components/widgets/search-input"
 import { ShareBars } from "@/components/widgets/share-bar"
+import { ExportButton } from "@/components/widgets/export-button"
 import { EmptyState, LoadingState, NoResultsState } from "@/components/widgets/states"
 import { Button } from "@/components/ui/button"
 import { startOfBusinessDay, businessDayOf } from "@/lib/business-day"
@@ -23,6 +24,7 @@ import {
 } from "@/lib/monitoring/members"
 import { lastPullAt } from "@/lib/monitoring/pulls"
 import { liveStoresIn } from "@/lib/monitoring/scope"
+import { placeLabel } from "@/lib/exports/labels"
 import { appContext } from "@/lib/server/context"
 import { locationParams, orNotFound } from "@/lib/server/location-params"
 import { requireRole } from "@/lib/server/session"
@@ -118,6 +120,7 @@ async function MemberContent({ searchParams }: { searchParams: PageProps<"/membe
   const byStore = location.regionId !== undefined || location.storeId !== undefined || user.scope.kind !== "all"
   const shareRows = memberShareRows(share, { byStore })
   const storeRows = [...counts.rows].sort((a, b) => b.active - a.active || a.storeName.localeCompare(b.storeName))
+  const place = placeLabel(live, location)
   const storesWithMembers = counts.rows.filter((r) => r.total > 0).length
 
   return (
@@ -179,7 +182,18 @@ async function MemberContent({ searchParams }: { searchParams: PageProps<"/membe
             <EmptyState title="Belum ada penjualan hari ini" />
           )}
         </Panel>
-        <Panel title="Member per toko" className="flex-[1_1_480px]">
+        <Panel
+          title="Member per toko"
+          className="flex-[1_1_480px]"
+          aside={
+            <ExportButton
+              table="member-per-toko"
+              title="Ekspor member per toko"
+              scope={place}
+              params={{ wilayah: location.regionId, toko: location.storeId }}
+            />
+          }
+        >
           <DataTable<HomeStoreMembers>
             rows={storeRows}
             rowKey={(r) => String(r.storeId)}
@@ -212,7 +226,18 @@ async function MemberContent({ searchParams }: { searchParams: PageProps<"/membe
       <Panel
         title="Member yang tidak aktif lebih dari 60 hari"
         description={`${formatNumber(inactive.total)} member${search ? ` cocok dengan "${search}"` : ""}`}
-        aside={<SearchForm search={search} regionId={location.regionId} storeId={location.storeId} />}
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchForm search={search} regionId={location.regionId} storeId={location.storeId} />
+            <ExportButton
+              table="member-tidak-aktif"
+              title="Ekspor member tidak aktif"
+              scope={search ? `${place} · cocok dengan "${search}"` : place}
+              params={{ wilayah: location.regionId, toko: location.storeId, cari: search }}
+              rowCount={inactive.total}
+            />
+          </div>
+        }
       >
         <InactiveTable rows={inactive.rows} total={inactive.total} search={search} />
       </Panel>

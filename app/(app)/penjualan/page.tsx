@@ -1,6 +1,5 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { notFound } from "next/navigation"
 import { connection } from "next/server"
 import { Suspense, type ReactNode } from "react"
 
@@ -14,15 +13,16 @@ import { GroupedBarCaptions, GroupedBarChart } from "@/components/widgets/groupe
 import { KpiCard, KpiGrid } from "@/components/widgets/kpi-card"
 import { PageHeader } from "@/components/widgets/page-header"
 import { Panel } from "@/components/widgets/panel"
+import { ExportButton } from "@/components/widgets/export-button"
 import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
 import { businessDayOf } from "@/lib/business-day"
-import { formatDateLong, formatNumber, formatPercent, formatRupiah, formatRupiahShort, formatTimeWib, weekdayName } from "@/lib/format"
+import { formatBusinessDay, formatDateLong, formatNumber, formatPercent, formatRupiah, formatRupiahShort, formatTimeWib, weekdayName } from "@/lib/format"
 import type { ActingUser } from "@/lib/monitoring/context"
-import { NotFoundError } from "@/lib/monitoring/errors"
 import { lateStores } from "@/lib/monitoring/late"
 import {
   firstSalesDay,
+  resolveSalesLevel,
   salesByProduct,
   salesByRegion,
   salesByStore,
@@ -30,56 +30,29 @@ import {
   type ProductSalesRow,
   type RegionSalesRow,
   type SalesFilter,
+  type SalesLevel,
   type SalesPeriod,
   type SalesRow,
   type StoreSalesRow,
 } from "@/lib/monitoring/sales"
-import { requireVisibleRegion, requireVisibleStore } from "@/lib/monitoring/scope"
-import { hrefWith, parseSalesPeriod, PERIOD_LABELS } from "@/lib/sales-period"
+import { hrefWith, parseSalesPeriod, PERIOD_LABELS, periodQuery } from "@/lib/sales-period"
 import { appContext } from "@/lib/server/context"
+import { orNotFound } from "@/lib/server/location-params"
 import { requireRole } from "@/lib/server/session"
 
 export const metadata: Metadata = { title: "Penjualan · Sentosa Mart" }
 
 const PERIODS = ["hari-ini", "7-hari", "30-hari", "bulan-ini", "pilih"] as const
 
-/** Where the drill-down stands: all Regions, one Region's Stores, or one Store's products. */
-type Level =
-  | { kind: "regions" }
-  | { kind: "stores"; region: { id: number; name: string } }
-  | { kind: "products"; region: { id: number; name: string }; store: { id: number; name: string } }
-
 const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : undefined)
+const idParam = (value: string | string[] | undefined) => (one(value) === undefined ? undefined : Number(one(value)))
 
-/**
- * `?wilayah=` and `?toko=` resolved against the user's scope, which also sets
- * the starting level: a Regional Manager starts at their Region's Stores, a
- * Store Manager at their Store's products. Anything outside it is not found.
- */
-async function resolveLevel(user: ActingUser, params: Record<string, string | string[] | undefined>): Promise<Level> {
-  const ctx = appContext()
-  const scope = user.scope
-  const storeParam = one(params.toko)
-  const regionParam = one(params.wilayah)
-  const storeId = storeParam !== undefined ? Number(storeParam) : scope.kind === "store" ? scope.storeId : undefined
-  const regionId = regionParam !== undefined ? Number(regionParam) : scope.kind === "region" ? scope.regionId : undefined
-  try {
-    // A Store Manager may not ask for a whole Region.
-    const region = regionParam !== undefined ? await requireVisibleRegion(ctx, user, Number(regionParam)) : undefined
-    if (storeId !== undefined) {
-      const store = await requireVisibleStore(ctx, user, storeId)
-      if (store.status === "deactivated" || (region && region.id !== store.regionId)) throw new NotFoundError()
-      return { kind: "products", region: { id: store.regionId, name: store.regionName }, store }
-    }
-    if (regionId !== undefined) return { kind: "stores", region: region ?? (await requireVisibleRegion(ctx, user, regionId)) }
-    return { kind: "regions" }
-  } catch (error) {
-    if (error instanceof NotFoundError) notFound()
-    throw error
-  }
+/** `?wilayah=` and `?toko=` resolved against the user's scope; anything outside it is not found. */
+function resolveLevel(user: ActingUser, params: Record<string, string | string[] | undefined>): Promise<SalesLevel> {
+  return orNotFound(resolveSalesLevel(appContext(), user, { regionId: idParam(params.wilayah), storeId: idParam(params.toko) }))
 }
 
-function crumbs(user: ActingUser, level: Level, period: SalesPeriod) {
+function crumbs(user: ActingUser, level: SalesLevel, period: SalesPeriod) {
   const steps: { label: string; href?: string }[] = []
   if (user.scope.kind === "all") steps.push({ label: "Semua wilayah", href: hrefWith("/penjualan", period) })
   if (level.kind !== "regions" && user.scope.kind !== "store") {
@@ -99,11 +72,36 @@ function memberShare(row: SalesRow): ReactNode {
   return row.memberShare === null ? <span className="text-content-tertiary">–</span> : formatPercent(row.memberShare)
 }
 
-function DrillTable({ user, level, period, filter }: { user: ActingUser; level: Level; period: SalesPeriod; filter: SalesFilter }) {
+/** "Jabodetabek · 7 hari": what the drill-down table covers, for the export dialog. */
+function exportScope(user: ActingUser, level: SalesLevel, period: SalesPeriod) {
+  const place =
+    level.kind === "products" ? level.store.name : level.kind === "stores" ? level.region.name : "Semua lokasi"
+  const when =
+    period.choice === "pilih"
+      ? `${formatBusinessDay(period.from)} – ${formatBusinessDay(period.to)}`
+      : PERIOD_LABELS[period.choice].toLowerCase()
+  return `${place} · ${when}`
+}
+
+function DrillTable({ user, level, period, filter }: { user: ActingUser; level: SalesLevel; period: SalesPeriod; filter: SalesFilter }) {
   return (
     <Panel
       title="Drill-down penjualan"
-      aside={level.kind !== "products" && <span className="text-xs text-content-tertiary">Klik baris untuk masuk satu level</span>}
+      aside={
+        <div className="flex flex-wrap items-center gap-3">
+          {level.kind !== "products" && <span className="text-xs text-content-tertiary">Klik baris untuk masuk satu level</span>}
+          <ExportButton
+            table="penjualan"
+            title="Ekspor data penjualan"
+            scope={exportScope(user, level, period)}
+            params={{
+              ...periodQuery(period),
+              wilayah: level.kind === "stores" ? level.region.id : undefined,
+              toko: level.kind === "products" ? level.store.id : undefined,
+            }}
+          />
+        </div>
+      }
     >
       <div className="flex flex-col gap-3">
         <DrillBreadcrumb steps={crumbs(user, level, period)} />

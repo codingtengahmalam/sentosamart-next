@@ -7,6 +7,7 @@ import { KpiCard, KpiGrid } from "@/components/widgets/kpi-card"
 import { PageHeader } from "@/components/widgets/page-header"
 import { Panel } from "@/components/widgets/panel"
 import { QuerySelect } from "@/components/widgets/query-select"
+import { ExportButton } from "@/components/widgets/export-button"
 import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
 import { formatDuration, formatMoment, formatNumber } from "@/lib/format"
@@ -93,7 +94,17 @@ async function StatusContent({ searchParams }: { searchParams: PageProps<"/statu
           }
         />
       </KpiGrid>
-      <Panel title="Tarikan terakhir per toko">
+      <Panel
+        title="Tarikan terakhir per toko"
+        aside={
+          <ExportButton
+            table="status-data"
+            title="Ekspor status data toko"
+            scope={`Semua lokasi${filter === "semua" ? "" : ` · ${FILTERS.find((f) => f.value === filter)?.label.toLowerCase()}`}`}
+            params={{ status: filter === "semua" ? undefined : filter }}
+          />
+        }
+      >
         <DataTable<StoreDataStatus>
           rows={shown}
           rowKey={(r) => String(r.storeId)}

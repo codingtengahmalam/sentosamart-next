@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import { connection } from "next/server"
-import { Suspense } from "react"
+import { Suspense, type ReactNode } from "react"
 
 import { ExpiringTable, OutOfStockTable } from "@/components/stock/stock-tables"
 import { CellTitle, DataTable } from "@/components/widgets/data-table"
@@ -8,6 +8,7 @@ import { KpiCard, KpiGrid } from "@/components/widgets/kpi-card"
 import { LocationFilter } from "@/components/widgets/location-filter"
 import { PageHeader } from "@/components/widgets/page-header"
 import { Panel } from "@/components/widgets/panel"
+import { ExportButton } from "@/components/widgets/export-button"
 import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
 import { UnderlineTabs } from "@/components/widgets/underline-tabs"
@@ -19,6 +20,7 @@ import {
   formatNumber,
   weekdayName,
 } from "@/lib/format"
+import { placeLabel } from "@/lib/exports/labels"
 import { liveStoresIn } from "@/lib/monitoring/scope"
 import {
   listExpiringSoon,
@@ -37,6 +39,30 @@ import { requireRole } from "@/lib/server/session"
 export const metadata: Metadata = { title: "Stok · Sentosa Mart" }
 
 const TABS = ["habis", "kedaluwarsa", "per-bulan", "level"] as const
+
+type ExportOptions = { params: { wilayah?: number; toko?: number }; place: string }
+
+/** A table with its "Ekspor Excel/CSV" button above it. */
+function Exportable({
+  table,
+  title,
+  options,
+  children,
+}: {
+  table: string
+  title: string
+  options: ExportOptions
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex justify-end">
+        <ExportButton table={table} title={title} scope={options.place} params={options.params} />
+      </div>
+      {children}
+    </div>
+  )
+}
 
 function Kpis({ overview, now }: { overview: StockOverview; now: Date }) {
   const notPulled = overview.storeCount - overview.pulledStoreCount
@@ -85,7 +111,7 @@ function Kpis({ overview, now }: { overview: StockOverview; now: Date }) {
   )
 }
 
-function PerMonthTables({ data }: { data: StockoutsPerMonth }) {
+function PerMonthTables({ data, exportOptions }: { data: StockoutsPerMonth; exportOptions: ExportOptions }) {
   const monthColumns = data.months.map((month, i) => ({
     key: month,
     header: formatMonthShort(month),
@@ -105,7 +131,15 @@ function PerMonthTables({ data }: { data: StockoutsPerMonth }) {
       </p>
       {data.regions.length > 1 && (
         <section className="flex flex-col gap-2">
-          <h3 className="font-semibold">Per wilayah</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Per wilayah</h3>
+            <ExportButton
+              table="stockout-per-bulan-wilayah"
+              title="Ekspor stockout per bulan per wilayah"
+              scope={exportOptions.place}
+              params={exportOptions.params}
+            />
+          </div>
           <DataTable<StockoutsPerMonth["regions"][number]>
             rows={data.regions}
             rowKey={(r) => String(r.id)}
@@ -115,7 +149,15 @@ function PerMonthTables({ data }: { data: StockoutsPerMonth }) {
         </section>
       )}
       <section className="flex flex-col gap-2">
-        <h3 className="font-semibold">Per toko</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">Per toko</h3>
+          <ExportButton
+            table="stockout-per-bulan-toko"
+            title="Ekspor stockout per bulan per toko"
+            scope={exportOptions.place}
+            params={exportOptions.params}
+          />
+        </div>
         <DataTable<StockoutsPerMonth["stores"][number]>
           rows={data.stores}
           rowKey={(s) => String(s.id)}
@@ -136,13 +178,21 @@ async function LevelTable({ storeId, now, hint }: { storeId: number; now: Date; 
   const levels = await orNotFound(stockLevels(appContext(), user, storeId))
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-content-secondary">
-        <strong className="text-content">{levels.store.name}</strong> ·{" "}
-        {levels.lastStockPullAt
-          ? `tarikan stok terakhir ${formatMoment(levels.lastStockPullAt, now)} WIB`
-          : "belum pernah ditarik stoknya"}
-        {hint && <span className="text-content-tertiary"> · pilih toko di atas untuk melihat toko lain</span>}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-content-secondary">
+          <strong className="text-content">{levels.store.name}</strong> ·{" "}
+          {levels.lastStockPullAt
+            ? `tarikan stok terakhir ${formatMoment(levels.lastStockPullAt, now)} WIB`
+            : "belum pernah ditarik stoknya"}
+          {hint && <span className="text-content-tertiary"> · pilih toko di atas untuk melihat toko lain</span>}
+        </p>
+        <ExportButton
+          table="level-stok"
+          title="Ekspor level stok"
+          scope={levels.store.name}
+          params={{ toko: levels.store.id }}
+        />
+      </div>
       <DataTable<StockLevelRow>
         rows={levels.rows}
         rowKey={(r) => String(r.productId)}
@@ -193,6 +243,10 @@ async function StockContent({ searchParams }: { searchParams: PageProps<"/stok">
   const tab = TABS.find((t) => t === params.tab) ?? "habis"
   const levelStore = location.storeId ?? inScope[0]?.id
   const storeManager = user.scope.kind === "store"
+  const exportOptions: ExportOptions = {
+    params: { wilayah: location.regionId, toko: location.storeId },
+    place: placeLabel(live, location),
+  }
 
   return (
     <>
@@ -221,18 +275,26 @@ async function StockContent({ searchParams }: { searchParams: PageProps<"/stok">
             {
               value: "habis",
               label: `Stok habis (${formatNumber(outOfStock.length)})`,
-              content: storeManager ? (
-                <OutOfStockTable rows={outOfStock} now={now} variant="store" weekday={weekdayName(now)} />
-              ) : (
-                <OutOfStockTable rows={outOfStock} now={now} variant="full" />
+              content: (
+                <Exportable table="stok-habis" title="Ekspor stok habis" options={exportOptions}>
+                  {storeManager ? (
+                    <OutOfStockTable rows={outOfStock} now={now} variant="store" weekday={weekdayName(now)} />
+                  ) : (
+                    <OutOfStockTable rows={outOfStock} now={now} variant="full" />
+                  )}
+                </Exportable>
               ),
             },
             {
               value: "kedaluwarsa",
               label: "Kedaluwarsa dalam 7 hari",
-              content: <ExpiringTable rows={expiring} showStore={!storeManager} />,
+              content: (
+                <Exportable table="kedaluwarsa" title="Ekspor batch kedaluwarsa" options={exportOptions}>
+                  <ExpiringTable rows={expiring} showStore={!storeManager} />
+                </Exportable>
+              ),
             },
-            { value: "per-bulan", label: "Kejadian stockout per bulan", content: <PerMonthTables data={perMonth} /> },
+            { value: "per-bulan", label: "Kejadian stockout per bulan", content: <PerMonthTables data={perMonth} exportOptions={exportOptions} /> },
             {
               value: "level",
               label: "Level stok",

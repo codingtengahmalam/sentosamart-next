@@ -21,6 +21,7 @@ import { KpiCard } from "@/components/widgets/kpi-card"
 import { PageHeader } from "@/components/widgets/page-header"
 import { Panel, PanelLink } from "@/components/widgets/panel"
 import { SegmentedControl } from "@/components/widgets/segmented-control"
+import { ExportButton } from "@/components/widgets/export-button"
 import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { StatusPill } from "@/components/widgets/status-pill"
 import { timeOfBusinessDay } from "@/lib/business-day"
@@ -124,7 +125,10 @@ async function StoreManagerSummary({ user, filter }: { user: ActingUser; filter:
         </Panel>
       </div>
       {expiring.length > 0 && (
-        <Panel title="Kedaluwarsa dalam 7 hari">
+        <Panel
+          title="Kedaluwarsa dalam 7 hari"
+          aside={<ExportButton table="kedaluwarsa" title="Ekspor batch kedaluwarsa" scope={store.name} />}
+        >
           <ExpiringTable rows={expiring} showStore={false} />
         </Panel>
       )}

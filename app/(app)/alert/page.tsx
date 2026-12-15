@@ -15,6 +15,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { CellTitle, DataTable } from "@/components/widgets/data-table"
 import { PageHeader } from "@/components/widgets/page-header"
 import { Panel } from "@/components/widgets/panel"
+import { ExportButton } from "@/components/widgets/export-button"
 import { QueryChips } from "@/components/widgets/query-chips"
 import { EmptyState, LoadingState } from "@/components/widgets/states"
 import { formatMoment, formatNumber } from "@/lib/format"
@@ -121,6 +122,17 @@ async function AlertContent({ searchParams }: { searchParams: PageProps<"/alert"
           aside={<QueryChips label="Jenis alert" param="jenis" value={chosen} options={[...FILTERS]} />}
         >
           <DataTable<AlertRow>
+            actions={
+              total > 0 && (
+                <ExportButton
+                  table="alert"
+                  title="Ekspor riwayat alert"
+                  scope={`${scope ?? "Semua lokasi"}${kind ? ` · ${ALERT_KIND_LABEL[kind].toLowerCase()}` : ""}`}
+                  params={{ jenis: kind ? chosen : undefined }}
+                  rowCount={total}
+                />
+              )
+            }
             rows={rows}
             rowKey={(a) => String(a.id)}
             minWidth={760}
