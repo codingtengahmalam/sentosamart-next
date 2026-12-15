@@ -27,7 +27,7 @@ export function Panel({
     >
       {(title || aside) && (
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <div className="flex flex-col gap-0.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             {title && <h2 className="text-base leading-6 font-semibold">{title}</h2>}
             {description && (
               <p className="text-sm leading-5 text-content-secondary">{description}</p>

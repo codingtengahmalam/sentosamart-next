@@ -3,7 +3,7 @@
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, type BarShapeProps } from "recharts"
 
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart"
-import { formatRupiahShort } from "@/lib/format"
+import { formatNumber, formatRupiahShort } from "@/lib/format"
 
 export type HourlyPoint = {
   /** Hour of the WIB day, 0–23. */
@@ -16,9 +16,12 @@ export type HourlyPoint = {
 
 const config = { value: { label: "Hari ini", color: "var(--brand)" } } satisfies ChartConfig
 
-/** 0, 200 jt, 400 jt: Rupiah without the "Rp", as on the axis in the design. */
+/** 0, 200 jt, 400 jt: whole units without "Rp", as on the axis in the design. */
 function axisLabel(value: number) {
-  return value === 0 ? "0" : formatRupiahShort(value).replace("Rp", "")
+  if (value === 0) return "0"
+  if (value >= 1e9) return `${formatNumber(value / 1e9, value % 1e9 ? 1 : 0)} M`
+  if (value >= 1e6) return `${formatNumber(Math.round(value / 1e6))} jt`
+  return formatNumber(value)
 }
 
 /** A round axis maximum with 2 steps, e.g. 431 jt -> 500 jt. */
@@ -119,7 +122,7 @@ export function HourlyBarChart({
           tickFormatter={axisLabel}
           tickLine={false}
           axisLine={false}
-          width={44}
+          width={48}
           fontSize={11}
         />
         <Bar dataKey="value" shape={shape} background={{ fill: "transparent" }} isAnimationActive={false} />

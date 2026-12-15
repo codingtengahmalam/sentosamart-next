@@ -23,14 +23,16 @@ export function DeltaText({
   return (
     <span
       className={cn(
-        "font-medium tabular-nums",
+        "font-medium",
         direction === "up" && "text-positive",
         direction === "down" && "text-negative",
         direction === "flat" && "text-content-secondary",
         className,
       )}
     >
-      {unit === "points" ? formatPointsDelta(change) : formatDelta(change)}
+      <span className="tabular-nums">
+        {unit === "points" ? formatPointsDelta(change) : formatDelta(change)}
+      </span>
       {context && (
         <>
           {" "}

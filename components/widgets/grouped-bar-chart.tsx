@@ -38,14 +38,14 @@ export function GroupedBarChart({
           dataKey="value"
           fill="var(--brand)"
           radius={[4, 4, 0, 0]}
-          maxBarSize={28}
+          barSize={28}
           isAnimationActive={false}
         />
         <Bar
           dataKey="comparison"
           fill="var(--track)"
           radius={[4, 4, 0, 0]}
-          maxBarSize={28}
+          barSize={28}
           isAnimationActive={false}
         />
       </BarChart>
