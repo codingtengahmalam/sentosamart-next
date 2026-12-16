@@ -9,7 +9,7 @@ import { createResendSender } from "@/lib/email/resend";
 import type { EmailSender } from "@/lib/email/types";
 import type { MonitoringContext } from "@/lib/monitoring/context";
 import { createMonitoringContext } from "@/lib/monitoring/create-context";
-import { chromiumReportRenderer } from "@/lib/reports/chromium-renderer";
+import { reactPdfReportRenderer } from "@/lib/reports/pdf";
 
 const globalForContext = globalThis as unknown as { monitoringContext?: MonitoringContext };
 
@@ -46,11 +46,7 @@ export function appContext(): MonitoringContext {
       appUrl: config.appUrl,
       authSecret: config.authSecret,
       authPlugins: [nextCookies()],
-      reportPdf: chromiumReportRenderer({
-        internalUrl: config.internalUrl,
-        signingKey: config.reportSigningKey,
-        executablePath: config.chromiumExecutablePath,
-      }),
+      reportPdf: reactPdfReportRenderer(appContext),
     });
   }
   return globalForContext.monitoringContext;

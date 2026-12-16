@@ -18,7 +18,7 @@ export const outbox = createOutbox();
  */
 export const simulator = createSimulator({ accessToken: DEFAULT_SIMULATOR_ACCESS_TOKEN, scale: 0.05 });
 
-/** PDF Reports asked for in a test (no Chromium at the service seam). */
+/** PDF Reports asked for in a test (no real rendering at the service seam). */
 export const reportPdfs = createFakeReportPdf();
 
 /** The context every service-layer call in a test receives. */

@@ -8,7 +8,7 @@ caller of a function in this folder. Business rules live here, not in `app/`.
 - **Context first.** Every function takes a `MonitoringContext` (`context.ts`) as
   its first argument: the database, the email sender, Better Auth and the app
   URL, and the PDF renderer port `reportPdf` (`create-context.ts` wires them;
-  the app prints with Chromium, tests use `test/fake-report-pdf.ts`). Never import `@/lib/db` (the app
+  the app draws it with react-pdf, tests use `test/fake-report-pdf.ts`). Never import `@/lib/db` (the app
   singleton) in this folder — the app passes `appContext()` from
   `lib/server/context.ts`, tests pass `ctx` from `test/context.ts`.
 - **Actions take an explicit Reference Time.** Anything time-based (Pulls,
@@ -126,8 +126,8 @@ caller of a function in this folder. Business rules live here, not in `app/`.
   by code), Stockouts started in the range, today's Expiring Soon products,
   Members at the range's end, Member Share, and Stores whose Late Periods
   overlap the range. Deactivated Stores keep their history here.
-  `reportData` checks the user's scope; `buildReportData` serves the signed
-  print page and Scheduled Report runs.
+  `reportData` checks the user's scope; `buildReportData` serves the PDF
+  renderer and Scheduled Report runs.
 - `scheduled-reports.ts` — Scheduled Reports (user stories 64–68): BI Leads
   create, change and delete them; others get `NotFoundError`. A report has a
   cadence (daily: yesterday; weekly: Monday to Sunday of last week; monthly:

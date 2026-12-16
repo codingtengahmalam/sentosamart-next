@@ -1,7 +1,7 @@
 # Deploying to a VPS
 
-The demo runs as two containers from `compose.production.yaml`: the app (Next.js
-with Chromium for PDF Reports) and PostgreSQL 17 with its data on a named volume.
+The demo runs as two containers from `compose.production.yaml`: the app (Next.js)
+and PostgreSQL 17 with its data on a named volume.
 There is no scheduler or worker (ADR 0005). Migrations run every time the app
 container starts. Seeding is a separate command you run once.
 
@@ -15,7 +15,7 @@ alias dc='docker compose -f compose.production.yaml --env-file deploy.env'
 ## What the host needs
 
 - Docker Engine with the compose plugin (`docker compose version`).
-- About 2 GB RAM and 10 GB disk. The image is about 3 GB unpacked: Node modules, Chromium and its libraries.
+- About 2 GB RAM and 10 GB disk.
 - A reverse proxy for HTTPS, such as Caddy or nginx. The app listens on
   `127.0.0.1:3000` by default.
 
@@ -128,9 +128,7 @@ Cron's `%` must be escaped as `\%`.
 
 - **Every email is marked failed.** `RESEND_API_KEY` is empty, or `EMAIL_FROM`
   is not on a domain verified in Resend.
-- **The PDF fails or times out.** Check `dc logs app`.
-  - Chromium needs the `shm_size` set in the compose file.
-  - The app must reach itself at `INTERNAL_BASE_URL`.
+- **The PDF fails.** Check `dc logs app`.
 - **Login links point to the wrong host.** Set `BETTER_AUTH_URL` to the
   public URL and run `dc up -d app`.
 - **Building behind a TLS-intercepting proxy.** Set `NODE_IMAGE` in

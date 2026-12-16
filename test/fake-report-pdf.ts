@@ -8,7 +8,7 @@ export type FakeReportPdf = {
 };
 
 /**
- * Stands in for Chromium in service tests: returns a tiny PDF-shaped buffer
+ * Stands in for react-pdf in service tests: returns a tiny PDF-shaped buffer
  * and records what was asked. The PDF smoke test covers real printing.
  */
 export function createFakeReportPdf(): FakeReportPdf {

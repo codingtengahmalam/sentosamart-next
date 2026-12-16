@@ -26,15 +26,12 @@ services:
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }
-    # Chromium needs more than Docker's 64 MB /dev/shm; init reaps its processes.
     init: true
-    shm_size: 1gb
     ports: ["${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"]
     environment:
       DATABASE_URL: postgres://sentosamart:${POSTGRES_PASSWORD}@db:5432/sentosamart
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?set BETTER_AUTH_URL in deploy.env}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in deploy.env}
-      REPORT_SIGNING_KEY: ${REPORT_SIGNING_KEY:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-Monitoring Sentosa Mart <onboarding@resend.dev>}
       SIMULATOR_ENABLED: ${SIMULATOR_ENABLED:-false}

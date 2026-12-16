@@ -13,7 +13,7 @@ const notFound = () => Response.json({ error: "Tidak ditemukan" }, { status: 404
 
 /**
  * "Buat PDF": checks the scope against the user's Location Scope and the
- * range, then has Chromium print the internal print page with a signed token.
+ * range, then draws the Report as a PDF.
  */
 export async function POST(request: Request) {
   const user = await getCurrentUser();
