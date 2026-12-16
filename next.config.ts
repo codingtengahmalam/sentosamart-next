@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   cacheComponents: true,
+  // Loaded from node_modules at runtime rather than bundled (streaming exports).
+  serverExternalPackages: ["exceljs", "pg-cursor"],
   partialPrefetching: true,
   turbopack: {
     rules: {

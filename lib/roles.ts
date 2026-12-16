@@ -9,6 +9,9 @@ export const ROLES = [
 
 export type Role = (typeof ROLES)[number]
 
+/** Every role that reads the monitoring pages: all but the Admin. */
+export const VIEWER_ROLES: Role[] = ["bi_lead", "bi_analyst", "regional_manager", "store_manager"]
+
 /** How the design names each role in the UI (topbar, users table). */
 export const ROLE_LABELS: Record<Role, string> = {
   admin: "Admin",

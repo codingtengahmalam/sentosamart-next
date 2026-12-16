@@ -3,6 +3,7 @@ import { asc } from "drizzle-orm";
 import { regions, stores } from "@/lib/db/schema";
 
 import type { ActingUser, MonitoringContext } from "./context";
+import { storeScopeCondition } from "./scope";
 
 export type StoreStatus = (typeof stores.$inferSelect)["status"];
 
@@ -12,11 +13,13 @@ export type RegionWithStores = {
   stores: { id: number; code: string; name: string; status: StoreStatus }[];
 };
 
-/** Regions with their Stores, ordered by name and code, within the user's Location Scope. */
+/**
+ * Regions with their Stores, ordered by name and code, within the user's
+ * Location Scope. With every Store in scope, empty Regions are listed too.
+ */
 export async function listRegionsWithStores(
   { db }: MonitoringContext,
-  // Every acting user sees all Stores until Location Scope exists (ticket #4).
-  _user: ActingUser,
+  user: ActingUser,
 ): Promise<RegionWithStores[]> {
   const regionRows = await db
     .select({ id: regions.id, name: regions.name })
@@ -31,9 +34,13 @@ export async function listRegionsWithStores(
       regionId: stores.regionId,
     })
     .from(stores)
+    .where(storeScopeCondition(user.scope))
     .orderBy(asc(stores.code));
 
-  return regionRows.map((region) => ({
+  const regionIds = new Set(storeRows.map((s) => s.regionId));
+  return regionRows
+    .filter((region) => user.scope.kind === "all" || regionIds.has(region.id))
+    .map((region) => ({
     ...region,
     stores: storeRows
       .filter((s) => s.regionId === region.id)

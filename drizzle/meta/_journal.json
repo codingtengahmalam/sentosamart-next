@@ -15,6 +15,69 @@
       "when": 1797355557194,
       "tag": "0001_catalog_products",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797356354501,
+      "tag": "0002_auth_users_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797357205144,
+      "tag": "0003_store_system_connection",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797358014972,
+      "tag": "0004_pulls_and_sale_lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797358612707,
+      "tag": "0005_sale_lines_sold_at_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797359372862,
+      "tag": "0006_stock_stockouts_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797360261859,
+      "tag": "0007_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797361028087,
+      "tag": "0008_late_periods",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797364078075,
+      "tag": "0009_scheduled_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797366278673,
+      "tag": "0010_sales_drop_evaluations",
+      "breakpoints": true
     }
   ]
 }

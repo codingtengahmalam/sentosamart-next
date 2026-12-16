@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Fragment } from "react"
+import { Fragment, type ReactNode } from "react"
 
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { cn } from "@/lib/utils"
@@ -95,13 +95,19 @@ export function UserIdentity({ name, roleLabel }: TopbarUser) {
 /** Top bar: breadcrumb, freshness pill and the signed-in user. */
 export function Topbar({
   crumbs,
+  breadcrumb,
   freshness,
   user,
+  userAction,
   showSidebarTrigger = true,
 }: {
-  crumbs: Crumb[]
+  crumbs?: Crumb[]
+  /** Rendered instead of `crumbs`, e.g. a breadcrumb that follows the URL. */
+  breadcrumb?: ReactNode
   freshness?: Freshness
   user: TopbarUser
+  /** After the user, e.g. the log-out button. */
+  userAction?: ReactNode
   /** The mobile menu button; needs a SidebarProvider above it. */
   showSidebarTrigger?: boolean
 }) {
@@ -109,11 +115,12 @@ export function Topbar({
     <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-stroke bg-surface px-6 py-3">
       <div className="flex min-w-0 items-center gap-2">
         {showSidebarTrigger && <SidebarTrigger className="-ml-2 md:hidden" />}
-        <TopbarBreadcrumb crumbs={crumbs} />
+        {breadcrumb ?? <TopbarBreadcrumb crumbs={crumbs ?? []} />}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {freshness && <FreshnessPill {...freshness} />}
         <UserIdentity {...user} />
+        {userAction}
       </div>
     </header>
   )

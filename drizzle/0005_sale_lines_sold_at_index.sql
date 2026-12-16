@@ -1,0 +1,1 @@
+CREATE INDEX "sale_lines_store_sold_at_idx" ON "sale_lines" USING btree ("store_id","sold_at");

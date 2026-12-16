@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   formatDateLong,
   formatDateShort,
+  formatDayRange,
   formatDelta,
   formatDuration,
   formatNumber,
@@ -142,5 +143,15 @@ describe("formatDuration", () => {
 
   it("shows days for long periods", () => {
     expect(formatDuration((26 * 60 + 5) * 60_000)).toBe("1 hari 2 jam 5 menit")
+  })
+})
+
+describe("formatDayRange", () => {
+  it("names the month once inside a month, and the year once inside a year", () => {
+    expect(formatDayRange("2026-12-01", "2026-12-12")).toBe("1 sampai 12 Desember 2026")
+    expect(formatDayRange("2026-11-15", "2026-12-12")).toBe("15 November sampai 12 Desember 2026")
+    expect(formatDayRange("2025-12-15", "2026-01-12")).toBe("15 Desember 2025 sampai 12 Januari 2026")
+    expect(formatDayRange("2026-11-19", "2026-11-30", { short: true })).toBe("19 sampai 30 Nov")
+    expect(formatDayRange("2026-12-12", "2026-12-12")).toBe("12 Desember 2026")
   })
 })
