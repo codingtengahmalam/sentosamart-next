@@ -68,16 +68,8 @@ except the Admin sees for its own scope. **Pulihkan** clears the scenario.
 
 **Laporan** builds a PDF Report for all Stores, one Region or one Store of
 the user's scope, over at most 3 months; Ringkasan's **Buat laporan PDF**
-opens it pre-filled. The server has Chromium (Playwright) print the internal
-page `/internal/report-print`, which opens only with a short-lived signed
-token, at most 2 pages at a time. Chromium must be installed once:
-
-```bash
-bunx playwright-core install --only-shell chromium
-```
-
-or point `CHROMIUM_EXECUTABLE_PATH` at an existing one. The test suite's PDF
-smoke test needs it too.
+opens it pre-filled. The server draws it in-process with react-pdf
+(`lib/reports/pdf.tsx`), in Inter from `lib/reports/fonts/`.
 
 A BI Lead schedules Reports under **Laporan terjadwal** (**+ Jadwal baru**):
 daily (yesterday), weekly (last Monday to Sunday, sent on Mondays) or monthly
@@ -100,7 +92,7 @@ and comma separators, so Excel opens it with the right characters.
 ## Production
 
 The VPS deployment runs from `compose.production.yaml`: the app image
-(`Dockerfile`, with Chromium) and PostgreSQL. Settings go in `deploy.env`, using
+(`Dockerfile`) and PostgreSQL. Settings go in `deploy.env`, using
 `deploy.env.example` as the template. Migrations run when the app starts;
 seeding is `docker compose ... exec app bun scripts/seed.ts`.
 `docs/deploy.md` is the runbook: first deploy, updating, backups and the simulator.

@@ -1,5 +1,7 @@
 # PDF (Playwright), Excel/CSV export (ExcelJS), email (Resend SMTP via Nodemailer)
 
+> **Superseded for PDF (2026-12-16):** PDF Reports are drawn with `@react-pdf/renderer` in-process (`lib/reports/pdf.tsx`); no Chromium, print page or print token. Section 1 below is history.
+
 Versions (npm 2026-12-16): `playwright@1.66.0` / `playwright-core@1.66.0`, `exceljs@4.4.0` (last release; stable, CJS), `nodemailer@10.6.7` + `@types/nodemailer@8.0.2`, (`resend@6.45.0` SDK exists but spec says SMTP is fine; either works).
 Next auto-externalizes `playwright`, `playwright-core`, `pg`. Add `serverExternalPackages: ['exceljs', 'pg-cursor']` (see nextjs.md).
 

@@ -35,7 +35,7 @@ export type MonitoringContext = {
   /** Opens a Store's Store System: HTTP in the app, the simulator in-process in tests. */
   storeSystems: StoreSystemConnector;
   /**
-   * Prints a Report: Chromium on the internal print page in the app; a
+   * Prints a Report: react-pdf in the app; a
    * stand-in in service tests (a smoke test covers the real printing).
    */
   reportPdf: ReportPdfRenderer;
